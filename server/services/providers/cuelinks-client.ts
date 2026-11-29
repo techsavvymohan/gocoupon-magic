@@ -931,239 +931,239 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
       };
     }
 
-  const rawDeals: any[] = [];
-  let totalPages = 1;
+    const rawDeals: any[] = [];
+    let totalPages = 1;
 
-  // 1. Fetch Page 1 to inspect total available pages
-  try {
-    const url = new URL(`${CUELINKS_V3_BASE_URL}/offers`);
-    url.searchParams.set("page", "1");
-    url.searchParams.set("per_page", "50");
+    // 1. Fetch Page 1 to inspect total available pages
+    try {
+      const url = new URL(`${CUELINKS_V3_BASE_URL}/offers`);
+      url.searchParams.set("page", "1");
+      url.searchParams.set("per_page", "50");
 
-    const res = await fetch(url.toString(), {
-      headers: getV3Headers(config.apiKey),
-      signal: AbortSignal.timeout(10000),
-    });
+      const res = await fetch(url.toString(), {
+        headers: getV3Headers(config.apiKey),
+        signal: AbortSignal.timeout(10000),
+      });
 
-    if (res.ok) {
-      const json = await res.json();
-      if (Array.isArray(json.data) && json.data.length > 0) {
-        rawDeals.push(...json.data);
-      }
-      if (json.meta?.total_pages) {
-        totalPages = json.meta.total_pages;
-      }
-    }
-  } catch (err: any) {
-    console.warn("[Cuelinks 24/7 Syncer] Page 1 fetch failed:", err?.message);
-  }
-
-  const targetPages = maxPages > 0 ? Math.min(maxPages, totalPages) : totalPages;
-  console.log(`⏱️ [Cuelinks 24/7 Syncer] Ingesting up to ${targetPages} pages (reported ${totalPages} total pages)...`);
-
-  // 2. Fetch remaining pages in concurrent batches of 4
-  const remainingPages: number[] = [];
-  for (let p = 2; p <= targetPages; p++) {
-    remainingPages.push(p);
-  }
-
-  const BATCH_SIZE = 4;
-  for (let i = 0; i < remainingPages.length; i += BATCH_SIZE) {
-    const batch = remainingPages.slice(i, i + BATCH_SIZE);
-    const batchResults = await Promise.allSettled(
-      batch.map(async (page) => {
-        const url = new URL(`${CUELINKS_V3_BASE_URL}/offers`);
-        url.searchParams.set("page", String(page));
-        url.searchParams.set("per_page", "50");
-
-        const res = await fetch(url.toString(), {
-          headers: getV3Headers(config.apiKey),
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (res.ok) {
         const json = await res.json();
-        return Array.isArray(json.data) ? json.data : [];
-      })
-    );
+        if (Array.isArray(json.data) && json.data.length > 0) {
+          rawDeals.push(...json.data);
+        }
+        if (json.meta?.total_pages) {
+          totalPages = json.meta.total_pages;
+        }
+      }
+    } catch (err: any) {
+      console.warn("[Cuelinks 24/7 Syncer] Page 1 fetch failed:", err?.message);
+    }
 
-    for (const r of batchResults) {
-      if (r.status === "fulfilled" && Array.isArray(r.value)) {
-        rawDeals.push(...r.value);
+    const targetPages = maxPages > 0 ? Math.min(maxPages, totalPages) : totalPages;
+    console.log(`⏱️ [Cuelinks 24/7 Syncer] Ingesting up to ${targetPages} pages (reported ${totalPages} total pages)...`);
+
+    // 2. Fetch remaining pages in concurrent batches of 4
+    const remainingPages: number[] = [];
+    for (let p = 2; p <= targetPages; p++) {
+      remainingPages.push(p);
+    }
+
+    const BATCH_SIZE = 4;
+    for (let i = 0; i < remainingPages.length; i += BATCH_SIZE) {
+      const batch = remainingPages.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.allSettled(
+        batch.map(async (page) => {
+          const url = new URL(`${CUELINKS_V3_BASE_URL}/offers`);
+          url.searchParams.set("page", String(page));
+          url.searchParams.set("per_page", "50");
+
+          const res = await fetch(url.toString(), {
+            headers: getV3Headers(config.apiKey),
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          return Array.isArray(json.data) ? json.data : [];
+        })
+      );
+
+      for (const r of batchResults) {
+        if (r.status === "fulfilled" && Array.isArray(r.value)) {
+          rawDeals.push(...r.value);
+        }
       }
     }
-  }
 
-  const now = Date.now();
-  let expiredCount = 0;
-  const newDeals: DealRecord[] = [];
-  const seenKeys = new Set<string>();
+    const now = Date.now();
+    let expiredCount = 0;
+    const newDeals: DealRecord[] = [];
+    const seenKeys = new Set<string>();
 
-  for (const o of rawDeals) {
-    // 1. Strict status check
-    if (o.status && o.status !== "live" && o.status !== "active") {
-      expiredCount++;
-      continue;
-    }
-
-    // 2. Strict expiration pruning
-    if (o.end_date) {
-      const endMs = parseExpiryTimestamp(o.end_date);
-      if (endMs !== null && endMs < now) {
+    for (const o of rawDeals) {
+      // 1. Strict status check
+      if (o.status && o.status !== "live" && o.status !== "active") {
         expiredCount++;
         continue;
       }
+
+      // 2. Strict expiration pruning
+      if (o.end_date) {
+        const endMs = parseExpiryTimestamp(o.end_date);
+        if (endMs !== null && endMs < now) {
+          expiredCount++;
+          continue;
+        }
+      }
+
+      // 3. Strict stale campaign filter (purges 2024/2025 zombie campaigns)
+      const combinedText = String((o.title || '') + ' ' + (o.url || '') + ' ' + (o.tracking_url || '') + ' ' + (o.terms || '')).toLowerCase();
+      if (/\b(2024|2025|prime-day-2025|diwali-2025|new-year-2025)\b/i.test(combinedText)) {
+        expiredCount++;
+        continue;
+      }
+
+      const storeName = (o.campaign_name || "Partner Store").trim();
+      const storeSlug = storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-coupons";
+      const rawCode = (o.coupon_code || o.code || "").trim();
+      const hasCoupon = rawCode.length > 1 && !/^(deal|none|na|null|undefined|dealactivated)$/i.test(rawCode);
+      const cleanCode = hasCoupon ? rawCode.replace(/\s+/g, "").toUpperCase() : "";
+      const discount = extractDiscountFromOffer(o);
+
+      // Dedup check
+      const dedupKey = `${storeName.toLowerCase()}_${cleanCode}_${(o.title || "").toLowerCase().slice(0, 30)}`;
+      if (seenKeys.has(dedupKey)) continue;
+      seenKeys.add(dedupKey);
+
+      const offerObj: CuelinksCouponOffer = {
+        id: `cue_${o.id}`,
+        storeName,
+        storeDomain: o.domain || `${storeName.toLowerCase().replace(/\s+/g, "")}.com`,
+        campaignId: Number(o.campaign_id) || 0,
+        code: cleanCode,
+        title: o.title || `${discount} at ${storeName}`,
+        description: o.description || o.terms || "",
+        discount,
+        minOrder: o.minimum_order ? Number(o.minimum_order) : undefined,
+        startDate: o.start_date || new Date().toISOString(),
+        endDate: o.end_date || new Date(Date.now() + 30 * 86400000).toISOString(),
+        affiliateUrl:
+          o.tracking_url ||
+          buildCuelinksRedirectUrl({ merchantUrl: `https://${o.domain || "gocoupon.io"}` }),
+        offerType: o.offer_type === "deal" ? "deal" : "coupon",
+        categories: Array.isArray(o.categories) ? o.categories.map((c: any) => c.name || c) : [],
+        status: "active",
+        imageUrl: o.image || undefined,
+        percentOff: o.percent_off ? Number(o.percent_off) : undefined,
+      };
+
+      const record = normalizeCuelinksToDealRecord(offerObj);
+      newDeals.push(record);
     }
 
-    // 3. Strict stale campaign filter (purges 2024/2025 zombie campaigns)
-    const combinedText = String((o.title || '') + ' ' + (o.url || '') + ' ' + (o.tracking_url || '') + ' ' + (o.terms || '')).toLowerCase();
-    if (/\b(2024|2025|prime-day-2025|diwali-2025|new-year-2025)\b/i.test(combinedText)) {
-      expiredCount++;
-      continue;
+    // 3. Accumulative Pool Engine:
+    // "wo deals tabh tak database mein rehni chahiye jabh tak wo valid hain aur wo existing deals + live deals + new deals"
+    // Keep deals in database as long as they are valid (endDate >= now).
+    // Deduplicate and upsert: existing valid deals + new live deals + submitted deals
+    const existingPool = liveDealsPool.length > 0 ? liveDealsPool : loadInitialDealsFromDisk();
+    const dealMap = new Map<string, DealRecord>();
+
+    function getDealDedupKey(deal: { id?: string; storeName?: string; code?: string; title?: string }): string {
+      if (deal.id && deal.id.startsWith("cue_")) {
+        return deal.id;
+      }
+      const store = (deal.storeName || "").toLowerCase().trim();
+      const code = (deal.code || "").toUpperCase().trim();
+      const title = (deal.title || "").toLowerCase().slice(0, 30).replace(/[^a-z0-9]/g, "");
+      return `${store}_${code}_${title}`;
     }
 
-    const storeName = (o.campaign_name || "Partner Store").trim();
-    const storeSlug = storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-coupons";
-    const rawCode = (o.coupon_code || o.code || "").trim();
-    const hasCoupon = rawCode.length > 1 && !/^(deal|none|na|null|undefined|dealactivated)$/i.test(rawCode);
-    const cleanCode = hasCoupon ? rawCode.replace(/\s+/g, "").toUpperCase() : "";
-    const discount = extractDiscountFromOffer(o);
-
-    // Dedup check
-    const dedupKey = `${storeName.toLowerCase()}_${cleanCode}_${(o.title || "").toLowerCase().slice(0, 30)}`;
-    if (seenKeys.has(dedupKey)) continue;
-    seenKeys.add(dedupKey);
-
-    const offerObj: CuelinksCouponOffer = {
-      id: `cue_${o.id}`,
-      storeName,
-      storeDomain: o.domain || `${storeName.toLowerCase().replace(/\s+/g, "")}.com`,
-      campaignId: Number(o.campaign_id) || 0,
-      code: cleanCode,
-      title: o.title || `${discount} at ${storeName}`,
-      description: o.description || o.terms || "",
-      discount,
-      minOrder: o.minimum_order ? Number(o.minimum_order) : undefined,
-      startDate: o.start_date || new Date().toISOString(),
-      endDate: o.end_date || new Date(Date.now() + 30 * 86400000).toISOString(),
-      affiliateUrl:
-        o.tracking_url ||
-        buildCuelinksRedirectUrl({ merchantUrl: `https://${o.domain || "gocoupon.io"}` }),
-      offerType: o.offer_type === "deal" ? "deal" : "coupon",
-      categories: Array.isArray(o.categories) ? o.categories.map((c: any) => c.name || c) : [],
-      status: "active",
-      imageUrl: o.image || undefined,
-      percentOff: o.percent_off ? Number(o.percent_off) : undefined,
-    };
-
-    const record = normalizeCuelinksToDealRecord(offerObj);
-    newDeals.push(record);
-  }
-
-  // 3. Accumulative Pool Engine:
-  // "wo deals tabh tak database mein rehni chahiye jabh tak wo valid hain aur wo existing deals + live deals + new deals"
-  // Keep deals in database as long as they are valid (endDate >= now).
-  // Deduplicate and upsert: existing valid deals + new live deals + submitted deals
-  const existingPool = liveDealsPool.length > 0 ? liveDealsPool : loadInitialDealsFromDisk();
-  const dealMap = new Map<string, DealRecord>();
-
-  function getDealDedupKey(deal: { id?: string; storeName?: string; code?: string; title?: string }): string {
-    if (deal.id && deal.id.startsWith("cue_")) {
-      return deal.id;
-    }
-    const store = (deal.storeName || "").toLowerCase().trim();
-    const code = (deal.code || "").toUpperCase().trim();
-    const title = (deal.title || "").toLowerCase().slice(0, 30).replace(/[^a-z0-9]/g, "");
-    return `${store}_${code}_${title}`;
-  }
-
-  // A. Retain all existing valid deals (deals stay in database as long as they are valid)
-  for (const d of existingPool) {
-    if (!isDealValid(d)) {
-      expiredCount++;
-      continue;
-    }
-    const key = getDealDedupKey(d);
-    dealMap.set(key, d);
-  }
-
-  // B. Upsert incoming live deals (new deals + updated deals)
-  for (const d of newDeals) {
-    if (!isDealValid(d)) {
-      expiredCount++;
-      continue;
-    }
-    const key = getDealDedupKey(d);
-    const existing = dealMap.get(key);
-    if (existing) {
-      // Merge with latest live data (price, link, discount, usesCount, terms, etc.)
-      dealMap.set(key, {
-        ...existing,
-        ...d,
-        isFeatured: existing.isFeatured || d.isFeatured,
-        featuredPriority: existing.featuredPriority ?? d.featuredPriority,
-        source: existing.source === "admin" ? "admin" : (d.source || existing.source),
-        campaignSource: existing.campaignSource || d.campaignSource,
-        targetCountry: existing.targetCountry || d.targetCountry,
-        verificationStatus: existing.verificationStatus || d.verificationStatus || "verified",
-        badge: existing.source === "admin" ? (existing.badge || d.badge) : (d.badge || existing.badge),
-        usesCount: Math.max(existing.usesCount || 0, d.usesCount || 0),
-      });
-    } else {
+    // A. Retain all existing valid deals (deals stay in database as long as they are valid)
+    for (const d of existingPool) {
+      if (!isDealValid(d)) {
+        expiredCount++;
+        continue;
+      }
+      const key = getDealDedupKey(d);
       dealMap.set(key, d);
     }
-  }
 
-  const accumulatedDeals = Array.from(dealMap.values());
-
-  // Prioritize working coupon codes first, then highest usesCount
-  accumulatedDeals.sort((a, b) => {
-    const aHasCode = a.code && a.code.length > 1 ? 1 : 0;
-    const bHasCode = b.code && b.code.length > 1 ? 1 : 0;
-    if (aHasCode !== bHasCode) return bHasCode - aHasCode;
-    return (b.usesCount || 0) - (a.usesCount || 0);
-  });
-
-  if (accumulatedDeals.length > 0) {
-    liveDealsPool = accumulatedDeals;
-    setLiveDeals(accumulatedDeals);
-
-    const payload = {
-      updatedAt: new Date().toISOString(),
-      totalFetched: rawDeals.length,
-      activeCount: accumulatedDeals.length,
-      expiredCount,
-      deals: accumulatedDeals,
-    };
-
-    lastSyncMetadata = {
-      lastSyncedAt: payload.updatedAt,
-      totalFetched: rawDeals.length,
-      activeCount: accumulatedDeals.length,
-      expiredCount,
-      nextSyncAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    };
-
-    // Persist atomically to src/data/live-deals.json and backup
-    try {
-      const srcPath = getProjectDataPath("src/data/live-deals.json");
-      atomicWriteDealsFile(srcPath, payload);
-      console.log(`✅ [Cuelinks 24/7 Syncer] Persisted ${accumulatedDeals.length} accumulated live deals to src/data/live-deals.json`);
-
-      const backupPath = getProjectDataPath("src/data/live-deals.backup.json");
-      atomicWriteDealsFile(backupPath, payload);
-
-      const distPath = getProjectDataPath("dist/data/live-deals.json");
-      if (fs.existsSync(path.dirname(distPath))) {
-        atomicWriteDealsFile(distPath, payload);
+    // B. Upsert incoming live deals (new deals + updated deals)
+    for (const d of newDeals) {
+      if (!isDealValid(d)) {
+        expiredCount++;
+        continue;
       }
-    } catch (saveErr: any) {
-      console.warn("[Cuelinks 24/7 Syncer] Could not persist to disk:", saveErr?.message);
+      const key = getDealDedupKey(d);
+      const existing = dealMap.get(key);
+      if (existing) {
+        // Merge with latest live data (price, link, discount, usesCount, terms, etc.)
+        dealMap.set(key, {
+          ...existing,
+          ...d,
+          isFeatured: existing.isFeatured || d.isFeatured,
+          featuredPriority: existing.featuredPriority ?? d.featuredPriority,
+          source: existing.source === "admin" ? "admin" : (d.source || existing.source),
+          campaignSource: existing.campaignSource || d.campaignSource,
+          targetCountry: existing.targetCountry || d.targetCountry,
+          verificationStatus: existing.verificationStatus || d.verificationStatus || "verified",
+          badge: existing.source === "admin" ? (existing.badge || d.badge) : (d.badge || existing.badge),
+          usesCount: Math.max(existing.usesCount || 0, d.usesCount || 0),
+        });
+      } else {
+        dealMap.set(key, d);
+      }
     }
-  }
 
-  console.log(
-    `🔥 [Cuelinks 24/7 Syncer] Sync complete: ${accumulatedDeals.length} accumulated deals in database, ${expiredCount} expired pruned.`
-  );
+    const accumulatedDeals = Array.from(dealMap.values());
+
+    // Prioritize working coupon codes first, then highest usesCount
+    accumulatedDeals.sort((a, b) => {
+      const aHasCode = a.code && a.code.length > 1 ? 1 : 0;
+      const bHasCode = b.code && b.code.length > 1 ? 1 : 0;
+      if (aHasCode !== bHasCode) return bHasCode - aHasCode;
+      return (b.usesCount || 0) - (a.usesCount || 0);
+    });
+
+    if (accumulatedDeals.length > 0) {
+      liveDealsPool = accumulatedDeals;
+      setLiveDeals(accumulatedDeals);
+
+      const payload = {
+        updatedAt: new Date().toISOString(),
+        totalFetched: rawDeals.length,
+        activeCount: accumulatedDeals.length,
+        expiredCount,
+        deals: accumulatedDeals,
+      };
+
+      lastSyncMetadata = {
+        lastSyncedAt: payload.updatedAt,
+        totalFetched: rawDeals.length,
+        activeCount: accumulatedDeals.length,
+        expiredCount,
+        nextSyncAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      };
+
+      // Persist atomically to src/data/live-deals.json and backup
+      try {
+        const srcPath = getProjectDataPath("src/data/live-deals.json");
+        atomicWriteDealsFile(srcPath, payload);
+        console.log(`✅ [Cuelinks 24/7 Syncer] Persisted ${accumulatedDeals.length} accumulated live deals to src/data/live-deals.json`);
+
+        const backupPath = getProjectDataPath("src/data/live-deals.backup.json");
+        atomicWriteDealsFile(backupPath, payload);
+
+        const distPath = getProjectDataPath("dist/data/live-deals.json");
+        if (fs.existsSync(path.dirname(distPath))) {
+          atomicWriteDealsFile(distPath, payload);
+        }
+      } catch (saveErr: any) {
+        console.warn("[Cuelinks 24/7 Syncer] Could not persist to disk:", saveErr?.message);
+      }
+    }
+
+    console.log(
+      `🔥 [Cuelinks 24/7 Syncer] Sync complete: ${accumulatedDeals.length} accumulated deals in database, ${expiredCount} expired pruned.`
+    );
 
     return {
       updatedAt: lastSyncMetadata.lastSyncedAt,
@@ -1442,4 +1442,138 @@ function getCuratedFallbackCampaigns(): CuelinksCampaign[] {
       categories: ["Food"],
     },
   ];
+}
+
+export interface CuelinksTransaction {
+  id: string;
+  transactionId: string;
+  campaignId?: number;
+  campaignName: string;
+  status: "approved" | "pending" | "rejected" | "cancelled";
+  orderAmount: number;
+  commission: number;
+  currency: string;
+  subid1?: string;
+  subid2?: string;
+  subid3?: string;
+  subid4?: string;
+  subid5?: string;
+  transactionDate: string;
+}
+
+/**
+ * Fetches real-time transactions from Cuelinks API v3 (/transactions.json).
+ */
+export async function fetchCuelinksTransactions(options: {
+  page?: number;
+  perPage?: number;
+  startDate?: string;
+  endDate?: string;
+  status?: string;
+} = {}): Promise<{
+  transactions: CuelinksTransaction[];
+  total: number;
+  page: number;
+  totalPages: number;
+}> {
+  const { apiKey, isConfigured, channelId } = getCuelinksConfig();
+  if (!isConfigured) {
+    return { transactions: [], total: 0, page: 1, totalPages: 0 };
+  }
+
+  try {
+    const url = new URL(`${CUELINKS_V3_BASE_URL}/transactions.json`);
+    url.searchParams.set("channel_id", channelId || "318931");
+    if (options.page) url.searchParams.set("page", String(options.page));
+    if (options.perPage) url.searchParams.set("per_page", String(options.perPage));
+    if (options.startDate) url.searchParams.set("start_date", options.startDate);
+    if (options.endDate) url.searchParams.set("end_date", options.endDate);
+    if (options.status) url.searchParams.set("status", options.status);
+
+    const resp = await fetch(url.toString(), {
+      headers: getV3Headers(apiKey),
+    });
+
+    if (!resp.ok) {
+      console.warn(`[Cuelinks Transactions API] HTTP ${resp.status}: ${resp.statusText}`);
+      return { transactions: [], total: 0, page: 1, totalPages: 0 };
+    }
+
+    const json = await resp.json();
+    const rawList = Array.isArray(json?.data) ? json.data : [];
+
+    const transactions: CuelinksTransaction[] = rawList.map((item: any) => {
+      const rawStatus = String(item.status || "pending").toLowerCase();
+      let status: "approved" | "pending" | "rejected" | "cancelled" = "pending";
+      if (rawStatus.includes("approv") || rawStatus.includes("paid")) status = "approved";
+      else if (rawStatus.includes("reject") || rawStatus.includes("decline")) status = "rejected";
+      else if (rawStatus.includes("cancel")) status = "cancelled";
+
+      return {
+        id: String(item.id || item.transaction_id || `cue_${Date.now()}`),
+        transactionId: String(item.transaction_id || item.id),
+        campaignId: item.campaign_id,
+        campaignName: item.campaign_name || "Merchant Campaign",
+        status,
+        orderAmount: parseFloat(String(item.order_amount || "0")) || 0,
+        commission: parseFloat(String(item.user_commission || item.commission || "0")) || 0,
+        currency: String(item.currency || "INR").toUpperCase(),
+        subid1: item.subid || item.subid1,
+        subid2: item.subid2,
+        subid3: item.subid3,
+        subid4: item.subid4,
+        subid5: item.subid5,
+        transactionDate: item.transaction_date || item.created_at || new Date().toISOString(),
+      };
+    });
+
+    return {
+      transactions,
+      total: json?.meta?.total || transactions.length,
+      page: json?.meta?.page || 1,
+      totalPages: json?.meta?.total_pages || 1,
+    };
+  } catch (err: any) {
+    console.warn("[Cuelinks Transactions API] Error:", err?.message);
+    return { transactions: [], total: 0, page: 1, totalPages: 0 };
+  }
+}
+
+/**
+ * Actively pulls and reconciles live transactions from Cuelinks API v3.
+ * Automatically saves records to database and matches clickIds for EPC calculations.
+ */
+export async function syncCuelinksTransactions(): Promise<{ synced: number }> {
+  const result = await fetchCuelinksTransactions({ perPage: 50 });
+  if (result.transactions.length === 0) {
+    return { synced: 0 };
+  }
+
+  let synced = 0;
+  const { conversionsDb } = await import("../conversions-service.js");
+  for (const tx of result.transactions) {
+    await conversionsDb.recordConversion({
+      transactionId: tx.transactionId,
+      clickId: tx.subid4,
+      network: "cuelinks",
+      campaignId: tx.campaignId,
+      campaignName: tx.campaignName,
+      storeSlug: tx.subid2,
+      storeName: tx.campaignName,
+      subid1: tx.subid1,
+      subid2: tx.subid2,
+      subid3: tx.subid3,
+      subid4: tx.subid4,
+      subid5: tx.subid5,
+      saleAmount: tx.orderAmount,
+      commissionAmount: tx.commission,
+      currency: tx.currency,
+      status: tx.status,
+      createdAt: tx.transactionDate,
+    });
+    synced++;
+  }
+
+  console.log(`✅ [Cuelinks Transaction Sync] Ingested & reconciled ${synced} transactions from Cuelinks API v3.`);
+  return { synced };
 }

@@ -12,6 +12,7 @@ import { alertsDb, dealsDb, queryPg, pruneExpiredCoupons } from "../services/db.
 import { sendPriceDropEmail } from "../services/email.js";
 import {
   syncLiveCuelinksDeals,
+  syncCuelinksTransactions,
   fetchCuelinksCampaigns,
   getCuelinksConfig,
   getLiveDealsPool,
@@ -127,7 +128,7 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
     }
   }, 2000);
 
-  // Initial Admitad sync 10s after boot (staggered to avoid burst)
+  // Initial Admitad & Cuelinks transactions sync 10s after boot (staggered to avoid burst)
   setTimeout(async () => {
     try {
       const admitadConfig = getAdmitadConfig();
@@ -136,6 +137,9 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
         const result = await syncAdmitadDeals();
         console.log(`✅ [Worker] Admitad boot sync done: ${result.synced} deals merged.`);
       }
+
+      // Sync recent Cuelinks conversions
+      syncCuelinksTransactions().catch((e) => console.warn("⚠️ [Worker] Boot Cuelinks transaction sync notice:", e.message));
     } catch (err: any) {
       console.warn("⚠️ [Worker] Initial Admitad sync failed:", err?.message);
     }
@@ -187,7 +191,7 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
         console.warn("⚠️ [Worker] Supabase keep-alive ping notice:", e?.message)
       );
 
-      // 3. Admitad hourly sync (every 4th tick = 4 × 15 min = 60 min)
+      // 3. Hourly sync: Admitad deals & Cuelinks transactions reconciliation (every 4th tick = 60 min)
       if (admitadTickCount % 4 === 0) {
         const admitadConfig = getAdmitadConfig();
         if (admitadConfig.isConfigured) {
@@ -195,6 +199,9 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
             console.warn("⚠️ [Worker] Admitad sync error:", e.message)
           );
         }
+        syncCuelinksTransactions().catch((e: Error) =>
+          console.warn("⚠️ [Worker] Cuelinks transactions sync error:", e.message)
+        );
       }
 
       // 3. Check active price alerts & dispatch automated notification emails

@@ -37,8 +37,8 @@ async function handleConversionPostback(req: Request, res: Response) {
 
     const data = req.method === "POST" ? req.body || {} : req.query || {};
 
-    // Validate Postback Secret if configured in environment
-    const postbackSecret = process.env.POSTBACK_SECRET || process.env.ADMIN_SESSION_SECRET;
+    // Validate Postback Secret ONLY if explicitly configured in environment
+    const postbackSecret = process.env.POSTBACK_SECRET;
     if (postbackSecret) {
       const incomingSecret =
         req.headers["x-postback-secret"] ||
@@ -81,7 +81,7 @@ async function handleConversionPostback(req: Request, res: Response) {
     ) || 0;
 
     const commissionAmount = parseFloat(
-      String(data.commission_amount || data.commission || data.payout || data.earnings || data.payment || "0")
+      String(data.commission_amount || data.commission || data.user_commission || data.payout || data.earnings || data.payment || "0")
     ) || 0;
 
     const currency = String(data.currency || data.curr || "INR").toUpperCase();
@@ -149,6 +149,12 @@ async function handleConversionPostback(req: Request, res: Response) {
 // Ingestion endpoints (HTTP GET and POST)
 postbackRouter.get("/conversion", handleConversionPostback);
 postbackRouter.post("/conversion", handleConversionPostback);
+postbackRouter.get("/cuelinks", handleConversionPostback);
+postbackRouter.post("/cuelinks", handleConversionPostback);
+postbackRouter.get("/admitad", handleConversionPostback);
+postbackRouter.post("/admitad", handleConversionPostback);
+postbackRouter.get("/callback", handleConversionPostback);
+postbackRouter.post("/callback", handleConversionPostback);
 postbackRouter.get("/", handleConversionPostback);
 postbackRouter.post("/", handleConversionPostback);
 

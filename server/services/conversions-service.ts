@@ -118,8 +118,9 @@ export const conversionsDb = {
     commissionAmount?: number;
   }): Promise<ConversionRecord> {
     const clickId = conv.clickId || conv.subid4 || undefined;
+    const cleanTxId = conv.transactionId ? String(conv.transactionId).replace(/[^a-zA-Z0-9_-]/g, "_") : `tx_${Date.now()}`;
     const record: ConversionRecord = {
-      id: conv.id || `conv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      id: conv.id || `conv_${cleanTxId}`,
       clickId,
       transactionId: conv.transactionId,
       network: conv.network || "partner_network",
