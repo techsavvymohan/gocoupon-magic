@@ -97,8 +97,7 @@ export function formatDealTelegram(deal: DealRecord): {
   msg += `💰 <b>Discount:</b> <b>${discount}</b>\n`;
 
   if (hasCode) {
-    msg += `🎟️ <b>Coupon Code:</b> <code>${code}</code>\n`;
-    msg += `<i>(Tap code to copy)</i>\n`;
+    msg += `🎟️ <b>Coupon Code:</b> 🔒 <b>Exclusive Code</b> <i>(Unlock via button below)</i>\n`;
   }
 
   msg += rating;
@@ -107,7 +106,7 @@ export function formatDealTelegram(deal: DealRecord): {
   msg += `🛍️ <b>How to Avail Discount:</b>\n`;
   if (hasCode) {
     msg += `1️⃣ Tap <b>"Claim Deal & Activate Code"</b> button below\n`;
-    msg += `2️⃣ Paste coupon code <code>${code}</code> at checkout\n\n`;
+    msg += `2️⃣ Offer & coupon discount activate instantly on the store\n\n`;
   } else {
     msg += `1️⃣ Tap <b>"Claim Deal & Activate Offer"</b> button below\n`;
     msg += `2️⃣ Discount will be automatically applied on the store\n\n`;

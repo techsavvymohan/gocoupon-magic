@@ -4,12 +4,11 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { breadcrumbSchema, itemListSchema, faqSchema } from "@/lib/seo";
 import { useDeals } from "@/hooks/use-deals";
 import { useInternationalDeals } from "@/hooks/use-international-deals";
-import { triggerLiveSync, type DealSortField, type Deal, parseExpiryTimestamp } from "@/lib/api/deals-api";
+import { type DealSortField, type Deal, parseExpiryTimestamp } from "@/lib/api/deals-api";
 import { wrapAffiliateTracking, buildDealRedirectUrl } from "@/lib/services/store-registry";
 import { DealGridSkeleton } from "@/components/ui/DataSkeleton";
 import { StoreLogo } from "@/components/common/StoreLogo";
 import { RedeemCouponButton } from "@/components/common/RedeemCouponButton";
-import { RealtimeIndicator } from "@/components/common/RealtimeIndicator";
 import { SubmitCouponButton } from "@/components/submit_coupon";
 import { formatSeoCouponTitle } from "@/lib/services/seo-title-formatter";
 import { DailySavingsStreak } from "@/components/common/DailySavingsStreak";
@@ -46,7 +45,6 @@ import {
   BadgePercent,
   CheckCircle2,
   SlidersHorizontal,
-  RefreshCw,
   Globe,
   Grid,
   Columns2,
@@ -252,7 +250,6 @@ function OffersHubPage() {
   // Interactive UI State
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [isSortOpen, setIsSortOpen] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [currentNow, setCurrentNow] = useState(Date.now());
 
   // 10-second live expiration ticker: immediately expires deals in real time
@@ -642,24 +639,6 @@ function OffersHubPage() {
     window.open(affiliateUrl, "_blank", "noopener");
   };
 
-  const handleLiveSync = async () => {
-    setIsSyncing(true);
-    toast.info("Connecting to live deal feeds... Ingesting fresh verified discounts.");
-    try {
-      const res = await triggerLiveSync();
-      await Promise.allSettled([refetchIndian(), refetchIntl()]);
-      if (res.success) {
-        toast.success(`Synced fresh live offers from partner networks!`);
-      } else {
-        toast.success(`Refreshed ${allDeals.length} active live offers!`);
-      }
-    } catch {
-      toast.error("Could not sync right now, using active live deals pool.");
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
   const handlePopularBrandClick = (brandQuery: string) => {
     if (selectedBrandFilter === brandQuery) {
       setSelectedBrandFilter(null);
@@ -866,20 +845,14 @@ function OffersHubPage() {
                 <div className="text-[11px] text-muted-foreground font-medium">Total Coupons &amp; Offers</div>
               </div>
 
-              {/* Realtime Live Sync Status */}
-              <RealtimeIndicator />
-
-              {/* Sync Button */}
-              <button
-                type="button"
-                onClick={handleLiveSync}
-                disabled={isSyncing}
-                className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-bold text-primary hover:bg-primary/20 transition-all cursor-pointer disabled:opacity-50"
-                title="Sync live verified deals"
-              >
-                <RefreshCw className={`h-3 w-3 ${isSyncing ? "animate-spin" : ""}`} />
-                <span>{isSyncing ? "Syncing..." : "Sync Live Deals"}</span>
-              </button>
+              {/* Verified Trust Badge */}
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 select-none">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <span className="font-medium tracking-tight">Verified &amp; Updated Today</span>
+              </div>
             </div>
           </div>
         </div>
