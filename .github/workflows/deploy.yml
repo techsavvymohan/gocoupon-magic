@@ -96,7 +96,7 @@ jobs:
               sed -i 's/VITE_CUELINKS_CHANNEL_ID=.*/VITE_CUELINKS_CHANNEL_ID=318931/g' /var/www/gocoupon/.env
             fi
             npm install --omit=dev --no-audit --no-fund
-            pm2 reload gocoupon-web --update-env || pm2 start ecosystem.config.cjs
+            pm2 startOrReload ecosystem.config.cjs --update-env || pm2 reload gocoupon-web --update-env
             pm2 status
             # Sync & reload Caddy reverse proxy if present
             if command -v caddy >/dev/null 2>&1; then

@@ -536,10 +536,15 @@ export const dealsDb = {
 
         const BATCH_SIZE = 50;
         let totalUpserted = 0;
+        let schemaCacheWarned = false;
 
         for (let i = 0; i < deals.length; i += BATCH_SIZE) {
-          const batch = deals.slice(i, i + BATCH_SIZE);
+          // Throttle 60ms between batches to protect Supabase connection pooler & prevent rate limits
+          if (i > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+          }
 
+          const batch = deals.slice(i, i + BATCH_SIZE);
 
           const rows = batch.map((d) => ({
             id: String(d.id),
@@ -570,15 +575,34 @@ export const dealsDb = {
             verification_status: d.verificationStatus || "verified",
           }));
 
-          const { error } = await supabaseAdmin
+          let { error } = await supabaseAdmin
             .from("gocoupon_deals")
             .upsert(rows, {
               onConflict: "id",
               ignoreDuplicates: false,
             });
 
+          // Single retry with 800ms backoff if PostgREST schema cache is reloading
+          if (error && error.message?.includes("schema cache")) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            const retryRes = await supabaseAdmin
+              .from("gocoupon_deals")
+              .upsert(rows, {
+                onConflict: "id",
+                ignoreDuplicates: false,
+              });
+            error = retryRes.error;
+          }
+
           if (error) {
-            console.warn("[Database dealsDb.upsertDeals] Supabase batch upsert error:", error.message);
+            if (error.message?.includes("schema cache")) {
+              if (!schemaCacheWarned) {
+                console.warn("[Database dealsDb.upsertDeals] Supabase schema cache warming up / reloading. Utilizing local JSON fallback until refreshed.");
+                schemaCacheWarned = true;
+              }
+            } else {
+              console.warn("[Database dealsDb.upsertDeals] Supabase batch upsert notice:", error.message);
+            }
           } else {
             totalUpserted += batch.length;
 

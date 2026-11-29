@@ -478,8 +478,12 @@ const server = app.listen(PORT, HOST, () => {
   console.log(`⚡ Mode:         Persistent 24/7 VPS Server`);
   console.log(`=================================================\n`);
 
-  // Start in-process background worker
-  startBackgroundWorkers();
+  // Start in-process background worker (can be disabled when running dedicated worker process)
+  if (process.env.ENABLE_BACKGROUND_WORKERS !== "false") {
+    startBackgroundWorkers();
+  } else {
+    console.log("⚙️  [Server] Background workers disabled in HTTP server process (delegated to dedicated worker).");
+  }
 });
 
 // Graceful Shutdown

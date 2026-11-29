@@ -956,21 +956,31 @@ export default defineConfig({
             return "data-collections";
           }
 
-          // 2. Shared core layout, contexts, and critical site components
+          // 2. Shared core layout, contexts, and critical site components (split into high-performance sub-chunks)
           if (
             normalized.includes("/src/components/site/SiteShell") ||
             normalized.includes("/src/components/site/Navbar") ||
-            normalized.includes("/src/components/site/Footer") ||
-            normalized.includes("/src/components/common/") ||
-            normalized.includes("/src/components/shared/") ||
-            normalized.includes("/src/context/CurrencyContext") ||
-            normalized.includes("/src/context/UserCardsContext") ||
-            normalized.includes("/src/context/LoadingContext") ||
-            normalized.includes("/src/context/I18nContext") ||
-            normalized.includes("/src/lib/seo") ||
-            normalized.includes("/src/lib/cloudinary")
+            normalized.includes("/src/components/site/Footer")
           ) {
-            return "shared-core";
+            return "site-shell";
+          }
+          if (
+            normalized.includes("/src/components/common/") ||
+            normalized.includes("/src/components/shared/")
+          ) {
+            return "shared-components";
+          }
+          if (normalized.includes("/src/context/")) {
+            return "app-contexts";
+          }
+          if (normalized.includes("/src/lib/seo")) {
+            return "lib-seo";
+          }
+          if (normalized.includes("/src/lib/services/")) {
+            return "lib-services";
+          }
+          if (normalized.includes("/src/lib/cloudinary")) {
+            return "lib-cloudinary";
           }
 
           // 3. Heavy feature page route lazy modules
@@ -1059,6 +1069,15 @@ export default defineConfig({
               normalized.includes("sonner")
             ) {
               return "vendor-ui";
+            }
+            if (
+              normalized.includes("date-fns") ||
+              normalized.includes("papaparse")
+            ) {
+              return "vendor-utils";
+            }
+            if (normalized.includes("@cloudinary")) {
+              return "vendor-cloudinary";
             }
             return "vendor";
           }
