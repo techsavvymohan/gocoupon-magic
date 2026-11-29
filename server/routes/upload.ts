@@ -16,8 +16,8 @@ export const uploadRouter = Router();
  */
 uploadRouter.get("/upload/status", requireAdminAuth, async (_req: Request, res: Response) => {
   try {
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME || "pgzfcjir";
-    const apiKey = process.env.CLOUDINARY_API_KEY || "518138255589751";
+    const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+    const apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
     res.json({
       success: true,
       configured: Boolean(cloudName && apiKey),

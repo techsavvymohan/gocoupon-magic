@@ -4,6 +4,7 @@
  */
 
 import { Router, type Request, type Response } from "express";
+import { requireAdminAuth } from "../routes/admin.js";
 import { getTelegramConfig } from "./config.js";
 import {
   postNextTopDeal,
@@ -16,7 +17,7 @@ export const telegramRouter = Router();
  * GET /api/telegram/status
  * Returns current configuration, bot credentials, and operational state.
  */
-telegramRouter.get("/status", async (_req: Request, res: Response) => {
+telegramRouter.get("/status", requireAdminAuth, async (_req: Request, res: Response) => {
   const config = getTelegramConfig();
 
   let botInfo: any = null;
@@ -48,7 +49,7 @@ telegramRouter.get("/status", async (_req: Request, res: Response) => {
  * POST /api/telegram/test
  * Sends a quick connection test message to the configured channel.
  */
-telegramRouter.post("/test", async (req: Request, res: Response) => {
+telegramRouter.post("/test", requireAdminAuth, async (req: Request, res: Response) => {
   const channel = (req.body?.channelId || getTelegramConfig().channelId || "").trim();
 
   if (!channel) {
@@ -88,7 +89,7 @@ telegramRouter.post("/test", async (req: Request, res: Response) => {
  * POST /api/telegram/post
  * Manually triggers broadcasting the next highest-converting deal to the channel.
  */
-telegramRouter.post("/post", async (req: Request, res: Response) => {
+telegramRouter.post("/post", requireAdminAuth, async (req: Request, res: Response) => {
   const specificDealId = req.body?.dealId ? String(req.body.dealId) : undefined;
 
   try {

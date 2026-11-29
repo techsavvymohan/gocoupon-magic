@@ -388,14 +388,35 @@ if (fs.existsSync(distDir)) {
       "/offers",
       "/compare",
       "/submit-coupon",
+      "/chrome-extension",
+      "/extension",
+      "/about",
+      "/contact",
+      "/faq",
+      "/help",
+      "/terms",
+      "/privacy",
+      "/disclosure",
+      "/press",
+      "/security",
+      "/resources",
+      "/cashback-rewards",
+      "/how-it-works",
+      "/featured-deals",
+      "/merchant-score-index",
+      "/pricing-intelligence",
+      "/price-history",
+      "/sitemap",
     ]);
 
     const isKnownSpaRoute =
       KNOWN_SPA_ROUTES.has(cleanPath) ||
+      cleanPath.endsWith("-coupons") ||
       cleanPath.startsWith("/admin/") ||
       cleanPath.startsWith("/product/") ||
       cleanPath.startsWith("/category/") ||
-      cleanPath.startsWith("/collections/");
+      cleanPath.startsWith("/collections/") ||
+      cleanPath.startsWith("/blog/");
 
     if (isKnownSpaRoute) {
       const fallbackHtmlPath = path.join(distDir, "index.html");

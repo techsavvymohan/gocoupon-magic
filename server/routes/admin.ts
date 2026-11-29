@@ -149,6 +149,26 @@ export function requireAdminAuth(req: Request, res: Response, next: NextFunction
   next();
 }
 
+/**
+ * Role-Based Access Control (RBAC) middleware.
+ * Ensures the authenticated user possesses an allowed administrative role.
+ */
+export function requireAdminRole(allowedRoles: string[] = ["admin"]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    requireAdminAuth(req, res, () => {
+      const user = (req as any).adminUser as AdminTokenPayload | undefined;
+      if (!user || !allowedRoles.includes(user.role)) {
+        res.status(403).json({
+          success: false,
+          error: "Forbidden: You do not have permission to perform this administrative action.",
+        });
+        return;
+      }
+      next();
+    });
+  };
+}
+
 const SETTINGS_FILE = path.join(DATA_DIR, "admin-settings.json");
 const EVENTS_FILE = path.join(DATA_DIR, "admin-events.json");
 const HERO_FILE = path.join(DATA_DIR, "admin-hero.json");
@@ -357,8 +377,9 @@ function safeCompareStrings(a: string, b: string): boolean {
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, "sha512").toString("hex");
-  return `${salt}:${hash}`;
+  const iterations = 210000;
+  const hash = crypto.pbkdf2Sync(password, salt, iterations, 64, "sha512").toString("hex");
+  return `${salt}:${iterations}:${hash}`;
 }
 
 function verifyPassword(password: string, storedHash?: string): boolean {
@@ -366,7 +387,15 @@ function verifyPassword(password: string, storedHash?: string): boolean {
   if (!storedHash.includes(":")) {
     return safeCompareStrings(password, storedHash);
   }
-  const [salt, hash] = storedHash.split(":");
+  const parts = storedHash.split(":");
+  if (parts.length === 3) {
+    const [salt, iterStr, hash] = parts;
+    const iterations = parseInt(iterStr, 10) || 210000;
+    const testHash = crypto.pbkdf2Sync(password, salt, iterations, 64, "sha512").toString("hex");
+    return safeCompareStrings(hash, testHash);
+  }
+  // Backwards compatibility with legacy 2-part salt:hash (1000 iters)
+  const [salt, hash] = parts;
   const testHash = crypto.pbkdf2Sync(password, salt, 1000, 64, "sha512").toString("hex");
   return safeCompareStrings(hash, testHash);
 }
@@ -463,7 +492,7 @@ adminRouter.get("/users", requireAdminAuth, async (_req: Request, res: Response)
   res.json({ success: true, data: safeUsers });
 });
 
-adminRouter.post("/users", requireAdminAuth, async (req: Request, res: Response) => {
+adminRouter.post("/users", requireAdminRole(["admin"]), async (req: Request, res: Response) => {
   const { name, email, password, role, permissions, isActive } = req.body || {};
   const cleanEmail = String(email || "").trim().toLowerCase();
   const cleanPass = String(password || "").trim();
@@ -505,7 +534,7 @@ adminRouter.post("/users", requireAdminAuth, async (req: Request, res: Response)
   res.status(201).json({ success: true, data: safeUser, message: "Admin user created successfully." });
 });
 
-adminRouter.patch("/users/:id", requireAdminAuth, async (req: Request, res: Response) => {
+adminRouter.patch("/users/:id", requireAdminRole(["admin"]), async (req: Request, res: Response) => {
   const id = String(req.params.id);
   const existing = await adminUsersDb.getUserById(id);
 
@@ -536,7 +565,7 @@ adminRouter.patch("/users/:id", requireAdminAuth, async (req: Request, res: Resp
   res.json({ success: true, data: safeUser, message: "User updated successfully." });
 });
 
-adminRouter.put("/users/:id", requireAdminAuth, async (req: Request, res: Response) => {
+adminRouter.put("/users/:id", requireAdminRole(["admin"]), async (req: Request, res: Response) => {
   const id = String(req.params.id);
   const existing = await adminUsersDb.getUserById(id);
 
@@ -567,7 +596,7 @@ adminRouter.put("/users/:id", requireAdminAuth, async (req: Request, res: Respon
   res.json({ success: true, data: safeUser, message: "User updated successfully." });
 });
 
-adminRouter.delete("/users/:id", requireAdminAuth, async (req: Request, res: Response) => {
+adminRouter.delete("/users/:id", requireAdminRole(["admin"]), async (req: Request, res: Response) => {
   const id = String(req.params.id);
   const target = await adminUsersDb.getUserById(id);
 
@@ -712,7 +741,7 @@ export async function handlePutSettings(req: Request, res: Response) {
 }
 
 adminRouter.get("/settings", handleGetSettings);
-adminRouter.put("/settings", requireAdminAuth, handlePutSettings);
+adminRouter.put("/settings", requireAdminRole(["admin"]), handlePutSettings);
 
 // ---------------------------------------------------------------------------
 // 7. SEO & Technical Files (robots.txt, sitemap.xml, etc.)
@@ -771,9 +800,9 @@ export function handleSaveSeoFile(req: Request, res: Response) {
     return;
   }
 
-  // Security: only permit technical text/xml/json/html SEO files
-  if (!/\.(txt|xml|json|html)$/i.test(safeName)) {
-    res.status(400).json({ success: false, error: "Only .txt, .xml, .json, and .html files are permitted." });
+  // Security: only permit technical text/xml/json SEO files
+  if (!/\.(txt|xml|json)$/i.test(safeName)) {
+    res.status(400).json({ success: false, error: "Only .txt, .xml, and .json files are permitted." });
     return;
   }
 
@@ -827,9 +856,9 @@ export function handleDeleteSeoFile(req: Request, res: Response) {
 }
 
 adminRouter.get("/seo-files", requireAdminAuth, handleGetSeoFiles);
-adminRouter.post("/seo-files", requireAdminAuth, handleSaveSeoFile);
-adminRouter.put("/seo-files", requireAdminAuth, handleSaveSeoFile);
-adminRouter.delete("/seo-files", requireAdminAuth, handleDeleteSeoFile);
+adminRouter.post("/seo-files", requireAdminRole(["admin"]), handleSaveSeoFile);
+adminRouter.put("/seo-files", requireAdminRole(["admin"]), handleSaveSeoFile);
+adminRouter.delete("/seo-files", requireAdminRole(["admin"]), handleDeleteSeoFile);
 
 // Note: Modern async database-backed users management is active above (adminUsersDb)
 

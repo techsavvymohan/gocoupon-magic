@@ -6,16 +6,18 @@
 import { v2 as cloudinary, type UploadApiResponse, type UploadApiOptions } from "cloudinary";
 
 // Initialize Cloudinary with environment credentials
-const cloudName = process.env.CLOUDINARY_CLOUD_NAME || "pgzfcjir";
-const apiKey = process.env.CLOUDINARY_API_KEY || "518138255589751";
-const apiSecret = process.env.CLOUDINARY_API_SECRET || "nWAFFF2TZ2EuTCvul75fE41VWHk";
+const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+const apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
+const apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
 
-cloudinary.config({
-  cloud_name: cloudName,
-  api_key: apiKey,
-  api_secret: apiSecret,
-  secure: true,
-});
+if (cloudName && apiKey && apiSecret) {
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+    secure: true,
+  });
+}
 
 export { cloudinary };
 

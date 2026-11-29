@@ -117,6 +117,22 @@ function getCached<T>(key: string): T | null {
 }
 
 function setCached<T>(key: string, data: T, ttlMs: number): void {
+  // Prevent unbounded cache growth / memory leak
+  if (memoryCache.size >= 500) {
+    const now = Date.now();
+    for (const [k, v] of memoryCache.entries()) {
+      if (now > v.expiresAt) memoryCache.delete(k);
+    }
+    if (memoryCache.size >= 400) {
+      let count = 0;
+      for (const k of memoryCache.keys()) {
+        memoryCache.delete(k);
+        count++;
+        if (count >= 100) break;
+      }
+    }
+  }
+
   memoryCache.set(key, {
     data,
     expiresAt: Date.now() + ttlMs,
@@ -633,9 +649,11 @@ export function normalizeCuelinksToDealRecord(offer: CuelinksCouponOffer): DealR
 
   const hasCoupon = offer.code && offer.code.length > 1;
   let badge: DealBadge = "Trending";
+  const pctMatch = offer.discount.match(/(\d+)%/);
+  const parsedPct = pctMatch ? parseInt(pctMatch[1], 10) : 0;
   if (hasCoupon) {
     badge = "Verified";
-  } else if (offer.discount.includes("%") && parseInt(offer.discount, 10) >= 35) {
+  } else if (parsedPct >= 35) {
     badge = "Exclusive";
   }
 
@@ -873,6 +891,8 @@ export function getLiveSyncStats() {
   };
 }
 
+let isCuelinksSyncing = false;
+
 /**
  * Executes a live 24/7 sync cycle against Cuelinks API v3 (/offers).
  * Automatically purges expired deals and accumulates existing valid deals + live deals + new deals.
@@ -884,19 +904,32 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
   expiredCount: number;
   deals: DealRecord[];
 }> {
-  console.log(`⏱️ [Cuelinks 24/7 Syncer] Ingesting live offers from Cuelinks API v3 (fetching all active pages)...`);
-  const config = getCuelinksConfig();
-
-  if (!config.isConfigured) {
-    console.warn("⚠️ [Cuelinks 24/7 Syncer] API key not configured, retaining disk snapshot.");
+  if (isCuelinksSyncing) {
+    console.log("ℹ️ [Cuelinks 24/7 Syncer] Sync cycle already in progress, returning active pool snapshot.");
     return {
       updatedAt: lastSyncMetadata.lastSyncedAt || new Date().toISOString(),
-      totalFetched: 0,
-      activeCount: liveDealsPool.length,
-      expiredCount: 0,
+      totalFetched: lastSyncMetadata.totalFetched || liveDealsPool.length,
+      activeCount: getLiveDealsPool().length,
+      expiredCount: lastSyncMetadata.expiredCount || 0,
       deals: getLiveDealsPool(),
     };
   }
+
+  isCuelinksSyncing = true;
+  try {
+    console.log(`⏱️ [Cuelinks 24/7 Syncer] Ingesting live offers from Cuelinks API v3 (fetching all active pages)...`);
+    const config = getCuelinksConfig();
+
+    if (!config.isConfigured) {
+      console.warn("⚠️ [Cuelinks 24/7 Syncer] API key not configured, retaining disk snapshot.");
+      return {
+        updatedAt: lastSyncMetadata.lastSyncedAt || new Date().toISOString(),
+        totalFetched: 0,
+        activeCount: liveDealsPool.length,
+        expiredCount: 0,
+        deals: getLiveDealsPool(),
+      };
+    }
 
   const rawDeals: any[] = [];
   let totalPages = 1;
@@ -1132,13 +1165,16 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
     `🔥 [Cuelinks 24/7 Syncer] Sync complete: ${accumulatedDeals.length} accumulated deals in database, ${expiredCount} expired pruned.`
   );
 
-  return {
-    updatedAt: lastSyncMetadata.lastSyncedAt,
-    totalFetched: rawDeals.length,
-    activeCount: accumulatedDeals.length,
-    expiredCount,
-    deals: accumulatedDeals,
-  };
+    return {
+      updatedAt: lastSyncMetadata.lastSyncedAt,
+      totalFetched: rawDeals.length,
+      activeCount: accumulatedDeals.length,
+      expiredCount,
+      deals: accumulatedDeals,
+    };
+  } finally {
+    isCuelinksSyncing = false;
+  }
 }
 
 /**

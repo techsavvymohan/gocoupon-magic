@@ -153,7 +153,7 @@ class OtpService {
   }
 
   /**
-   * Checks whether the given email has a valid verification token or verified status.
+   * Checks whether the given email has a valid verification token and verified status.
    */
   isEmailVerified(rawEmail: string, token?: string): boolean {
     const email = this.normalize(rawEmail);
@@ -166,11 +166,11 @@ class OtpService {
       return false;
     }
 
-    if (token) {
-      return record.verificationToken === token;
+    if (!token || !record.verificationToken) {
+      return false;
     }
 
-    return true;
+    return record.verificationToken === token.trim();
   }
 
   /**

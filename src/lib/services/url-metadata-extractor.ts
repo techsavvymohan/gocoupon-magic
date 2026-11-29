@@ -211,6 +211,11 @@ export function isSafePublicUrl(rawUrl: string): boolean {
 
     const hostname = parsed.hostname.toLowerCase();
 
+    // 2.1 Block raw integer, hex, or bracketed IPv6 hostnames
+    if (/^(\d+|0x[0-9a-f]+)$/i.test(hostname) || hostname.startsWith("[")) {
+      return false;
+    }
+
     // 3. Block localhost, loopback, and local hostnames
     if (
       hostname === "localhost" ||
@@ -284,19 +289,41 @@ export async function resolveLiveUrlAndCompetitors(urlOrQuery: string): Promise<
     }
 
     try {
-      const resp = await fetch(urlOrQuery, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
-        },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      let currentUrl = urlOrQuery;
+      let redirectsCount = 0;
+      let resp: Response | null = null;
 
-      if (resp.ok) {
+      while (redirectsCount < 3) {
+        if (!isSafePublicUrl(currentUrl)) {
+          throw new Error("Prohibited redirect target: " + currentUrl);
+        }
+
+        const candidateResp = await fetch(currentUrl, {
+          redirect: "manual",
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+
+        if ([301, 302, 303, 307, 308].includes(candidateResp.status)) {
+          const loc = candidateResp.headers.get("location");
+          if (!loc) break;
+          currentUrl = new URL(loc, currentUrl).toString();
+          redirectsCount++;
+          continue;
+        }
+
+        resp = candidateResp;
+        break;
+      }
+
+      if (resp && resp.ok) {
         const html = await resp.text();
-        metadata = extractMetadataFromHtml(html, urlOrQuery);
+        metadata = extractMetadataFromHtml(html, currentUrl);
       }
     } catch {
       // Graceful fallback to SerpAPI if direct scrape fails or is rate limited

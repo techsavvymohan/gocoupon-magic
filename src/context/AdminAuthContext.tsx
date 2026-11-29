@@ -61,16 +61,32 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
 
-    // Automatically inject Bearer token into all /api/admin fetch requests made while in Admin suite
+    // Automatically inject Bearer token ONLY into same-origin /api/ requests made while in Admin suite
     const originalFetch = window.fetch;
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-      const isAdminApi =
-        typeof url === "string" &&
-        (url.startsWith("/api/") || url.includes("/api/")) &&
-        !url.includes("/api/admin/login");
+      
+      let isSameOriginAdminApi = false;
+      if (typeof url === "string") {
+        if (url.startsWith("/api/") && !url.startsWith("//")) {
+          isSameOriginAdminApi = !url.startsWith("/api/admin/login");
+        } else {
+          try {
+            const parsed = new URL(url, window.location.origin);
+            if (
+              parsed.origin === window.location.origin &&
+              parsed.pathname.startsWith("/api/") &&
+              !parsed.pathname.startsWith("/api/admin/login")
+            ) {
+              isSameOriginAdminApi = true;
+            }
+          } catch {
+            isSameOriginAdminApi = false;
+          }
+        }
+      }
 
-      if (isAdminApi) {
+      if (isSameOriginAdminApi) {
         const currentToken = localStorage.getItem(TOKEN_KEY);
         if (currentToken) {
           const headers = new Headers(init?.headers || {});
@@ -83,7 +99,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
       const response = await originalFetch(input, init);
 
-      if (response.status === 401 && isAdminApi) {
+      if (response.status === 401 && isSameOriginAdminApi) {
         try {
           localStorage.removeItem(TOKEN_KEY);
           localStorage.removeItem(STORAGE_KEY);

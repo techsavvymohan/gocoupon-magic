@@ -366,11 +366,16 @@ dealsRouter.post("/submit", async (req: Request, res: Response) => {
     // Consume or acknowledge OTP session
     otpService.consumeVerification(cleanEmail);
 
+    // Mask email for public broadcast to protect privacy / GDPR compliance
+    const [userPart, domainPart = ""] = cleanEmail.split("@");
+    const maskedUser = userPart.length > 2 ? `${userPart[0]}***${userPart.slice(-1)}` : `${userPart[0]}***`;
+    const maskedEmail = `${maskedUser}@${domainPart}`;
+
     broadcastRealtimeEvent("deal:submitted", {
       storeName: submission.storeName,
       code: submission.code,
       title: submission.discount ? `${submission.discount} at ${submission.storeName}` : `Verified Offer at ${submission.storeName}`,
-      email: cleanEmail,
+      maskedSubmitter: maskedEmail,
     });
 
     res.status(201).json({

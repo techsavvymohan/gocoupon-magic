@@ -23,7 +23,35 @@ export const postbackRouter = Router();
  */
 async function handleConversionPostback(req: Request, res: Response) {
   try {
+    const clientIp =
+      (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+      (req.headers["x-real-ip"] as string) ||
+      req.socket.remoteAddress ||
+      "127.0.0.1";
+
+    const rateCheck = apiRateLimiter.check(`postback:${clientIp}`, 120, 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.status(429).json({ success: false, error: "Rate limit exceeded for conversion postback ingestion." });
+      return;
+    }
+
     const data = req.method === "POST" ? req.body || {} : req.query || {};
+
+    // Validate Postback Secret if configured in environment
+    const postbackSecret = process.env.POSTBACK_SECRET || process.env.ADMIN_SESSION_SECRET;
+    if (postbackSecret) {
+      const incomingSecret =
+        req.headers["x-postback-secret"] ||
+        req.headers.authorization?.replace(/^Bearer\s+/i, "") ||
+        data.secret ||
+        data.token ||
+        data.key;
+
+      if (!incomingSecret || String(incomingSecret).trim() !== postbackSecret.trim()) {
+        res.status(401).json({ success: false, error: "Unauthorized: Invalid or missing postback authentication secret." });
+        return;
+      }
+    }
 
     // Standardize transaction ID
     const transactionId = String(

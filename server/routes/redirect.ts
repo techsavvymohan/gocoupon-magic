@@ -50,7 +50,7 @@ export function extractMerchantDestination(rawUrl: string): string {
       if (embeddedUrl && /^https?:\/\//i.test(embeddedUrl)) {
         cleanUrl = decodeURIComponent(embeddedUrl);
       }
-    } catch {}
+    } catch { }
   }
 
   // If this is a Cuelinks linksredirect.com wrapper, extract the embedded destination `url` parameter
@@ -270,37 +270,47 @@ export async function handleDealRedirect(req: Request, res: Response) {
     }
   }
 
-  // 1. Identify active affiliate networks to preserve 100% commission tracking
+  // 1. Identify active affiliate networks with strict hostname matching to prevent open redirect bypasses
+  let rawHostname = "";
+  try {
+    rawHostname = new URL(rawUrl).hostname.toLowerCase();
+  } catch { }
+
+  const isHostMatch = (domains: string[]) => {
+    return domains.some((d) => rawHostname === d || rawHostname.endsWith("." + d));
+  };
+
   const isCuelinks =
-    rawUrl.includes("linksredirect.com") ||
-    rawUrl.includes("clnk.in") ||
-    rawUrl.includes("cuelinks");
+    isHostMatch(["linksredirect.com", "clnk.in", "cuelinks.com"]) ||
+    rawUrl.includes("linksredirect.com");
 
-  const isCj =
-    rawUrl.includes("tkqlhce.com") ||
-    rawUrl.includes("anrdoezrs.net") ||
-    rawUrl.includes("dpbolvw.net") ||
-    rawUrl.includes("jdoqocy.com") ||
-    rawUrl.includes("kqzyfj.com") ||
-    rawUrl.includes("emjcd.com") ||
-    rawUrl.includes("qksrv.net") ||
-    rawUrl.includes("cj.com");
+  const isCj = isHostMatch([
+    "tkqlhce.com",
+    "anrdoezrs.net",
+    "dpbolvw.net",
+    "jdoqocy.com",
+    "kqzyfj.com",
+    "emjcd.com",
+    "qksrv.net",
+    "cj.com",
+  ]);
 
-  const isAdmitad =
-    rawUrl.includes("admitad.com") ||
-    rawUrl.includes("alitems.com") ||
-    rawUrl.includes("lenmit.com") ||
-    rawUrl.includes("mitgo.com") ||
-    rawUrl.includes("cityads.com") ||
-    rawUrl.includes("rzekl.com") ||
-    rawUrl.includes("tjzuh.com") ||
-    rawUrl.includes("bednari.com") ||
-    rawUrl.includes("kjuzv.com") ||
-    rawUrl.includes("hxbok.com") ||
-    rawUrl.includes("ntzgd.com") ||
-    rawUrl.includes("ali.click") ||
-    rawUrl.includes("fas.st") ||
-    rawUrl.includes("artfut.com");
+  const isAdmitad = isHostMatch([
+    "admitad.com",
+    "alitems.com",
+    "lenmit.com",
+    "mitgo.com",
+    "cityads.com",
+    "rzekl.com",
+    "tjzuh.com",
+    "bednari.com",
+    "kjuzv.com",
+    "hxbok.com",
+    "ntzgd.com",
+    "ali.click",
+    "fas.st",
+    "artfut.com",
+  ]);
 
   // Generate authoritative Click ID and subID parameters before any network branch
   const clientIp =
@@ -319,18 +329,19 @@ export async function handleDealRedirect(req: Request, res: Response) {
   const subid4 = clickId; // Crucial for S2S conversion postback reconciliation!
   const subid5 = device;
 
-  const isEarnKaro =
-    rawUrl.includes("myntr.it") ||
-    rawUrl.includes("fktr.in") ||
-    rawUrl.includes("ajiio.in") ||
-    rawUrl.includes("bitli.in") ||
-    rawUrl.includes("earnkaro");
+  const isEarnKaro = isHostMatch([
+    "myntr.it",
+    "fktr.in",
+    "ajiio.in",
+    "bitli.in",
+    "earnkaro.com",
+  ]);
 
   const isAmazon =
-    (rawUrl.includes("amazon.in") || rawUrl.includes("amazon.com") || rawUrl.includes("amzn.to")) &&
+    isHostMatch(["amazon.in", "amazon.com", "amzn.to"]) &&
     rawUrl.includes("tag=");
 
-  const isImpact = rawUrl.includes("impact.com") || rawUrl.includes("sjv.io");
+  const isImpact = isHostMatch(["impact.com", "sjv.io"]);
 
   // Destination merchant URL extracted from wrappers
   const cleanMerchant = extractMerchantDestination(rawUrl);
@@ -477,7 +488,12 @@ export async function handleDealRedirect(req: Request, res: Response) {
       console.warn("[ClickTracker] Background logging notice:", err?.message);
     });
 
-  if (!/^https?:\/\//i.test(targetUrl)) {
+  try {
+    const finalParsed = new URL(targetUrl);
+    if (!["http:", "https:"].includes(finalParsed.protocol)) {
+      targetUrl = "https://gocoupon.io";
+    }
+  } catch {
     targetUrl = "https://gocoupon.io";
   }
 
