@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { posts } from "../src/data/posts.ts";
 import { CANONICAL_PRODUCTS } from "../src/data/canonicalCatalogData.ts";
+import { DIRECT_AFFILIATE_STORES, DIRECT_AFFILIATE_DEALS } from "../src/lib/server-data/direct-affiliates.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2879,6 +2880,36 @@ try {
         }
       } catch (e) {
         console.warn("Could not load unified-stores into pre-rendered routes:", e.message);
+      }
+    }
+
+    for (const ps of DIRECT_AFFILIATE_STORES) {
+      const name = sanitizeStore(ps.name);
+      if (!name) continue;
+      const rawKey = ps.slug.endsWith("-coupons") ? ps.slug : `${ps.slug}-coupons`;
+      const slugKey = resolveCanonicalSlug(rawKey);
+      if (!slugKey || existingPaths.has(slugKey)) continue;
+
+      const partnerDeals = DIRECT_AFFILIATE_DEALS.filter(
+        (d) => d.storeSlug === ps.slug || d.storeName === ps.name
+      ).map((d) => ({
+        code: d.code || "ACTIVATE DEAL",
+        discount: d.discount || ps.maxDiscount || "Verified Deal",
+        title: d.title,
+        storeLogo: ps.logo || "",
+      }));
+
+      if (!storeMap.has(slugKey)) {
+        storeMap.set(slugKey, {
+          name,
+          slug: slugKey,
+          deals: partnerDeals,
+          category: ps.category || "SaaS & AI Tools",
+          logo: ps.logo || "",
+          rating: ps.rating,
+          maxDiscount: ps.maxDiscount,
+          cashbackRate: ps.cashbackRate,
+        });
       }
     }
 

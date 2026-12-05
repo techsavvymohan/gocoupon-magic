@@ -8,6 +8,7 @@ import path from "node:path";
 import { getTelegramConfig } from "./config.js";
 import { getLiveDealsPool } from "../services/providers/cuelinks-client.js";
 import type { DealRecord } from "../../src/lib/server-data/deals-db.js";
+import { DIRECT_AFFILIATE_DEALS } from "../../src/lib/server-data/direct-affiliates.js";
 
 const DATA_DIR = path.resolve(process.cwd(), "server", "data");
 const POSTS_FILE = path.join(DATA_DIR, "telegram-posts.json");
@@ -211,7 +212,9 @@ export async function postNextTopDeal(specificDealId?: string): Promise<{
     };
   }
 
-  const allDeals = getLiveDealsPool();
+  const livePool = getLiveDealsPool();
+  const seenIds = new Set(livePool.map((d) => String(d.id)));
+  const allDeals = [...DIRECT_AFFILIATE_DEALS.filter((d) => !seenIds.has(String(d.id))), ...livePool];
   if (!allDeals || allDeals.length === 0) {
     return { success: false, error: "No live deals available to post." };
   }
