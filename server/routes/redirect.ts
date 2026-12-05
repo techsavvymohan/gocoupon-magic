@@ -33,6 +33,17 @@ function detectDevice(ua: string): "mobile" | "tablet" | "desktop" {
 }
 
 /**
+ * Detects automated search crawlers, AI scrapers, headless browsers, and link-preview bots
+ * so they do not inflate outbound affiliate click counts or degrade network EPC/CR.
+ */
+function isBotUserAgent(ua: string): boolean {
+  if (!ua || ua.trim().length < 10) return true;
+  return /(googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|bytespider|gptbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai|ccbot|cohere-ai|applebot|meta-externalagent|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|pinterestbot|headlesschrome|puppeteer|playwright|selenium|phantomjs|python-requests|aiohttp|httpx|go-http-client|scrapy|wget)/i.test(
+    ua
+  );
+}
+
+/**
  * Extracts the real destination merchant URL from an affiliate or proxy link.
  * Handles Cuelinks (linksredirect.com), Admitad, nested redirects, and clean URLs.
  */
@@ -97,6 +108,14 @@ export function extractMerchantDestination(rawUrl: string): string {
  * - source: Page or component source, e.g. "offers_grid" (Optional)
  */
 export async function handleDealRedirect(req: Request, res: Response) {
+  const incomingUa = String(req.headers["user-agent"] || "");
+  if (isBotUserAgent(incomingUa)) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+    res.setHeader("Cache-Control", "no-store");
+    res.status(403).send("Automated crawlers are not permitted on outbound affiliate redirects.");
+    return;
+  }
+
   let rawUrl = String(
     req.query.url ||
     req.query.target ||

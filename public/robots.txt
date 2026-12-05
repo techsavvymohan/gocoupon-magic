@@ -15,6 +15,8 @@ User-agent: Meta-ExternalAgent
 Allow: /
 Disallow: /admin
 Disallow: /api/
+Disallow: /out
+Disallow: /out/
 
 
 # ==============================================================================
@@ -23,9 +25,11 @@ Disallow: /api/
 User-agent: *
 Allow: /
 
-# Protect crawler budget, security, and internal API routes
+# Protect crawler budget, security, and internal API / affiliate redirect routes
 Disallow: /admin
 Disallow: /api/
+Disallow: /out
+Disallow: /out/
 Disallow: /src/
 Disallow: /node_modules/
 Disallow: /*.map$
