@@ -58,13 +58,22 @@ export interface DealRecord {
 // Dynamic Cuelinks 24/7 Live Deals Store (Replaces Static Mock Offers)
 // ---------------------------------------------------------------------------
 import liveDealsSnapshot from "../../data/live-deals.json";
+import { DIRECT_AFFILIATE_DEALS } from "./direct-affiliates.js";
 
-let activeLiveDeals: DealRecord[] = Array.isArray((liveDealsSnapshot as any)?.deals)
-  ? ((liveDealsSnapshot as any).deals as DealRecord[])
-  : [];
+function withDirectAffiliateDeals(deals: DealRecord[]): DealRecord[] {
+  const existingIds = new Set(deals.map((d) => String(d.id)));
+  const missing = DIRECT_AFFILIATE_DEALS.filter((d) => !existingIds.has(String(d.id)));
+  return [...missing, ...deals];
+}
+
+let activeLiveDeals: DealRecord[] = withDirectAffiliateDeals(
+  Array.isArray((liveDealsSnapshot as any)?.deals)
+    ? ((liveDealsSnapshot as any).deals as DealRecord[])
+    : []
+);
 
 export function setLiveDeals(deals: DealRecord[]): void {
-  activeLiveDeals = [...deals];
+  activeLiveDeals = withDirectAffiliateDeals([...deals]);
 }
 
 export function parseExpiryTimestamp(endDate?: string): number | null {

@@ -18,6 +18,7 @@ import {
   isHomepageUrl,
   buildSmartMerchantDeepLink,
 } from "../../src/lib/services/store-registry.js";
+import { findDirectAffiliatePartner } from "../../src/lib/server-data/direct-affiliates.js";
 
 export const redirectRouter = Router();
 
@@ -406,8 +407,13 @@ export async function handleDealRedirect(req: Request, res: Response) {
     }
   }
 
+  const matchedDirectSaaS = findDirectAffiliatePartner(rawUrl, slug || store);
+
   if (matchedEarnKaro) {
     targetUrl = matchedEarnKaro;
+  } else if (matchedDirectSaaS) {
+    // Preserve exact supplied SaaS/AI affiliate referral URL (via=, ref=, fpr=, fp_ref=, afmc=, sa=, or custom path)
+    targetUrl = rawUrl.includes(matchedDirectSaaS.referralParam) ? rawUrl : matchedDirectSaaS.affiliateUrl;
   } else if (isAdmitad || (!isCj && matchedAdmitadCampaign && !rawUrl.includes("myntr.it"))) {
     const baseGotolink = isAdmitad ? rawUrl : matchedAdmitadCampaign!;
     const sep = baseGotolink.includes("?") ? "&" : "?";

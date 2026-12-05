@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { STORES_DATA } from "../../data/storesData.js";
+import { DIRECT_AFFILIATE_STORES } from "./direct-affiliates.js";
 
 export interface StoreRecord {
   id: string;
@@ -95,6 +96,18 @@ try {
   }
 } catch {
   // Silent fallback
+}
+
+// Hydrate Direct SaaS & AI Affiliate Partners
+for (const partnerStore of DIRECT_AFFILIATE_STORES) {
+  const idx = STORES_DB.findIndex(
+    (item) => item.slug?.toLowerCase() === partnerStore.slug.toLowerCase() || item.id?.toLowerCase() === partnerStore.id.toLowerCase()
+  );
+  if (idx >= 0) {
+    STORES_DB[idx] = { ...STORES_DB[idx], ...partnerStore };
+  } else {
+    STORES_DB.push(partnerStore);
+  }
 }
 
 // Hydrate live custom stores from src/data/live-stores.json if present
