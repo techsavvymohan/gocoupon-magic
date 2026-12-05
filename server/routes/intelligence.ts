@@ -15,6 +15,7 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { searchProductsAcrossPlatforms } from "../../src/lib/services/multi-platform-search.js";
 import { getHistoricalPriceSeries } from "../../src/lib/services/price-tracking-storage.js";
+import { isSafePublicUrl } from "../../src/lib/services/url-metadata-extractor.js";
 
 export const intelligenceRouter = Router();
 
@@ -50,6 +51,7 @@ function authenticateEnterprise(req: Request, res: Response, next: NextFunction)
     "127.0.0.1";
 
   const configuredEnterpriseKey = (process.env.ENTERPRISE_API_KEY || "").trim();
+  const configuredProKey = (process.env.PRO_API_KEY || "").trim();
 
   // Allow sandbox/demo for easy testing without friction (throttled by IP)
   const isDemo = !token || token === "demo_public_key" || token === "sandbox";
@@ -58,9 +60,7 @@ function authenticateEnterprise(req: Request, res: Response, next: NextFunction)
   if (!isDemo) {
     if (configuredEnterpriseKey && token === configuredEnterpriseKey) {
       tier = "enterprise";
-    } else if (token.startsWith("gc_ent_") && (!configuredEnterpriseKey || token === configuredEnterpriseKey)) {
-      tier = "enterprise";
-    } else if (token.startsWith("gc_live_")) {
+    } else if (configuredProKey && token === configuredProKey) {
       tier = "pro";
     } else {
       res.status(401).json({
@@ -83,6 +83,10 @@ function authenticateEnterprise(req: Request, res: Response, next: NextFunction)
     usage.count++;
   }
   clientRequests.set(ipOrKey, usage);
+  if (clientRequests.size > 5000) {
+    const oldestKey = clientRequests.keys().next().value;
+    if (oldestKey) clientRequests.delete(oldestKey);
+  }
 
   if (usage.count > rateLimit) {
     res.status(429).json({
@@ -211,10 +215,23 @@ intelligenceRouter.get("/history", authenticateEnterprise, async (req: Request, 
 // 3. POST /api/v1/intelligence/map-monitor
 // ──────────────────────────────────────────────────────────────────────────────
 intelligenceRouter.post("/map-monitor", authenticateEnterprise, (req: Request, res: Response) => {
+  if ((req as any).apiTier === "sandbox") {
+    res.status(401).json({
+      error: "Authentication required",
+      message: "Registering persistent MAP monitors requires a Pro or Enterprise API key.",
+    });
+    return;
+  }
+
   const { brand, sku, mapPrice, webhookUrl } = req.body || {};
 
   if (!brand || !sku || !mapPrice) {
     res.status(400).json({ error: "brand, sku, and mapPrice (number) are required fields." });
+    return;
+  }
+
+  if (webhookUrl && !isSafePublicUrl(String(webhookUrl))) {
+    res.status(400).json({ error: "Invalid or prohibited webhookUrl. Private/internal URLs are blocked." });
     return;
   }
 
@@ -226,6 +243,10 @@ intelligenceRouter.post("/map-monitor", authenticateEnterprise, (req: Request, r
     webhookUrl: webhookUrl ? String(webhookUrl).trim() : undefined,
     createdAt: Date.now(),
   });
+  if (mapMonitors.size > 1000) {
+    const oldestKey = mapMonitors.keys().next().value;
+    if (oldestKey) mapMonitors.delete(oldestKey);
+  }
 
   res.json({
     success: true,

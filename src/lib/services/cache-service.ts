@@ -17,6 +17,7 @@ interface CacheEntry<T> {
 class CacheService {
   private memoryCache = new Map<string, CacheEntry<any>>();
   private readonly defaultTtlMs = 15 * 60 * 1000; // 15 minutes default
+  private readonly maxMemoryEntries = 1000;
   private upstashUrl = process.env.UPSTASH_REDIS_REST_URL || "";
   private upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN || "";
 
@@ -82,7 +83,13 @@ class CacheService {
   async set<T>(key: string, value: T, ttlMs = this.defaultTtlMs): Promise<void> {
     const expiresAt = Date.now() + ttlMs;
 
-    // 1. Always set local memory cache
+    // 1. Always set local memory cache with bounded capacity to prevent OOM
+    if (this.memoryCache.size >= this.maxMemoryEntries && !this.memoryCache.has(key)) {
+      const oldestKey = this.memoryCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.memoryCache.delete(oldestKey);
+      }
+    }
     this.memoryCache.set(key, { value, expiresAt });
 
     // 2. Sync to Upstash Redis if configured

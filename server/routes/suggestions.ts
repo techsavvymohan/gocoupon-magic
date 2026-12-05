@@ -9,6 +9,7 @@
  */
 
 import { Router, type Request, type Response } from "express";
+import { apiRateLimiter } from "../../src/lib/services/rate-limiter.js";
 
 export const suggestionsRouter = Router();
 
@@ -51,6 +52,18 @@ function isShoppingRelevant(suggestion: string): boolean {
 }
 
 suggestionsRouter.get("/", async (req: Request, res: Response) => {
+  const clientIp =
+    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+    req.socket.remoteAddress ||
+    "127.0.0.1";
+
+  const rateCheck = apiRateLimiter.check(`suggestions:${clientIp}`, 120, 60 * 1000);
+  if (!rateCheck.allowed) {
+    res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
+    res.status(429).json({ error: "Rate limit exceeded. Please slow down." });
+    return;
+  }
+
   const q = (req.query.q as string)?.trim() || "";
   if (!q || q.length < 2) {
     res.json({ query: q, suggestions: [] });
