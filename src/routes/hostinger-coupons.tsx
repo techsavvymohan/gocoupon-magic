@@ -162,7 +162,7 @@ function HostingerCouponsPage() {
         primaryCtaLabel="Install Extension Free"
         primaryCtaTo="/extension"
         storeName="Hostinger"
-        storeUrl="https://www.hostinger.in"
+        storeUrl="https://www.hostinger.com/in?REFERRALCODE=SKYG80"
         eeatProof={{
           verifiedCount: "14 Codes",
           successRate: "96.4%",

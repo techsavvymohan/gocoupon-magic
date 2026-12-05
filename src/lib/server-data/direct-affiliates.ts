@@ -562,6 +562,19 @@ export const DIRECT_SAAS_PARTNERS: DirectAffiliatePartner[] = [
     description: "Host your community, courses, and events in one simple platform.",
     terms: "Includes 14-day free trial for new community creators.",
   },
+  {
+    id: "dir-hostinger",
+    name: "Hostinger",
+    slug: "hostinger",
+    domains: ["hostinger.com", "hostinger.in"],
+    affiliateUrl: "https://www.hostinger.com/in?REFERRALCODE=SKYG80",
+    referralParam: "REFERRALCODE=SKYG80",
+    category: "Electronics",
+    discount: "83% OFF + Free Domain",
+    title: "Hostinger — Up to 83% Off Web Hosting + Extra Referral Savings",
+    description: "Fast WordPress, Cloud & VPS hosting with free domain and 30-day money-back guarantee.",
+    terms: "Valid on 12, 24, and 48-month Hostinger plans via GoCoupon partner referral link.",
+  },
 ];
 
 /**

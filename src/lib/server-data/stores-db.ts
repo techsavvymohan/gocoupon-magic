@@ -104,7 +104,13 @@ for (const partnerStore of DIRECT_AFFILIATE_STORES) {
     (item) => item.slug?.toLowerCase() === partnerStore.slug.toLowerCase() || item.id?.toLowerCase() === partnerStore.id.toLowerCase()
   );
   if (idx >= 0) {
-    STORES_DB[idx] = { ...STORES_DB[idx], ...partnerStore };
+    STORES_DB[idx] = {
+      ...STORES_DB[idx],
+      ...partnerStore,
+      logo: partnerStore.logo || STORES_DB[idx].logo,
+      link: STORES_DB[idx].isInternalRoute ? STORES_DB[idx].link : partnerStore.link,
+      isInternalRoute: STORES_DB[idx].isInternalRoute,
+    };
   } else {
     STORES_DB.push(partnerStore);
   }
