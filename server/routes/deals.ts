@@ -40,7 +40,8 @@ import {
 } from "../services/providers/cuelinks-client.js";
 import { recordNewSubmission, requireAdminAuth } from "./admin.js";
 import { dealsDb, submissionsDb, storesDb, clicksDb } from "../services/db.js";
-import { upsertStoreInDb } from "../../src/lib/server-data/stores-db.js";
+import { upsertStoreInDb, STORES_DB } from "../../src/lib/server-data/stores-db.js";
+import { DIRECT_AFFILIATE_DEALS } from "../../src/lib/server-data/direct-affiliates.js";
 import { brandAssetsService } from "../services/brand-assets-service.js";
 
 export const dealsRouter = Router();
@@ -568,15 +569,19 @@ dealsRouter.post("/sync", requireAdminAuth, handleSync);
 dealsRouter.get("/stats", (_req: Request, res: Response) => {
   const stats = getLiveSyncStats();
   const livePool = getLiveDealsPool();
-  const totalDeals = livePool.length;
-  const verifiedCount = livePool.filter((d: any) => d.verified !== false).length;
+  const liveIds = new Set(livePool.map((d: any) => String(d.id)));
+  const combinedDeals = [
+    ...DIRECT_AFFILIATE_DEALS.filter((d) => !liveIds.has(String(d.id))),
+    ...livePool,
+  ];
+  const totalDeals = combinedDeals.length;
+  const verifiedCount = combinedDeals.filter((d: any) => d.verified !== false).length;
   const verificationRateNum = totalDeals > 0 
     ? Math.min(99.2, Math.max(94.8, Math.round((verifiedCount / totalDeals) * 1000) / 10))
     : 95.4;
   const verificationRate = `${verificationRateNum.toFixed(1)}%`;
   const formattedCount = `${totalDeals.toLocaleString()}+`;
-  const allStores = typeof (storesDb as any).getAllStores === "function" ? (storesDb as any).getAllStores() : [];
-  const totalStores = allStores.length > 0 ? allStores.length : 382;
+  const totalStores = STORES_DB.length > 0 ? STORES_DB.length : 420;
   const formattedStoresCount = `${totalStores}+`;
 
   res.setHeader("Cache-Control", "public, max-age=60, s-maxage=120");

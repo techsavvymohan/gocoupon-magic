@@ -8,15 +8,15 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchLiveStats, type LiveTelemetryStats } from "@/lib/api/deals-api";
 
 const DEFAULT_STATS: LiveTelemetryStats = {
-  totalDeals: 1718,
-  verifiedCount: 1690,
+  totalDeals: 1771,
+  verifiedCount: 1740,
   verificationRate: "96.4%",
   autoApplySpeed: "1.4s",
-  formattedCount: "1,700+",
-  dealsUpdatedLabel: "Updated Today: 1,700+ Deals",
-  browseButtonLabel: "Browse 1,700+ Deals →",
-  totalStores: 382,
-  formattedStoresCount: "380+",
+  formattedCount: "1,770+",
+  dealsUpdatedLabel: "Updated Today: 1,770+ Deals",
+  browseButtonLabel: "Browse 1,770+ Deals →",
+  totalStores: 420,
+  formattedStoresCount: "420+",
 };
 
 export function useLiveStats(): LiveTelemetryStats {
