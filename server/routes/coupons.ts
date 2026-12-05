@@ -21,6 +21,18 @@ import { apiRateLimiter } from "../../src/lib/services/rate-limiter.js";
 export const couponsRouter = Router();
 
 couponsRouter.get("/", async (req: Request, res: Response) => {
+  const clientIp =
+    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+    req.socket.remoteAddress ||
+    "127.0.0.1";
+
+  const rateCheck = apiRateLimiter.check(`coupons-dir:${clientIp}`, 60, 60 * 1000);
+  if (!rateCheck.allowed) {
+    res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
+    res.status(429).json({ error: "Rate limit exceeded. Please slow down." });
+    return;
+  }
+
   const store =
     (req.query.store as string) || (req.query.site as string) || (req.query.domain as string) || (req.query.merchant as string);
   const category = (req.query.category as string)?.toLowerCase();

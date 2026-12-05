@@ -93,6 +93,18 @@ cuelinksRouter.get("/coupons", async (req: Request, res: Response) => {
  * List active merchant campaigns and commission rates.
  */
 cuelinksRouter.get("/campaigns", async (req: Request, res: Response) => {
+  const clientIp =
+    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+    req.socket.remoteAddress ||
+    "127.0.0.1";
+
+  const rateCheck = apiRateLimiter.check(`cuelinks-campaigns:${clientIp}`, 60, 60 * 1000);
+  if (!rateCheck.allowed) {
+    res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
+    res.status(429).json({ error: "Rate limit exceeded. Please slow down." });
+    return;
+  }
+
   const search = req.query.search as string;
   const page = parseInt(req.query.page as string, 10) || 1;
   const limit = Math.min(parseInt(req.query.limit as string, 10) || 50, 100);
@@ -124,6 +136,18 @@ cuelinksRouter.get("/campaigns", async (req: Request, res: Response) => {
  * Generates an affiliate redirect URL with optional custom subid.
  */
 cuelinksRouter.post("/link", async (req: Request, res: Response) => {
+  const clientIp =
+    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+    req.socket.remoteAddress ||
+    "127.0.0.1";
+
+  const rateCheck = apiRateLimiter.check(`cuelinks-link:${clientIp}`, 30, 60 * 1000);
+  if (!rateCheck.allowed) {
+    res.setHeader("Retry-After", String(rateCheck.retryAfterSeconds));
+    res.status(429).json({ error: "Rate limit exceeded for link conversion. Please slow down." });
+    return;
+  }
+
   const { url, subId, shorten, channelId } = req.body || {};
 
   if (!url || typeof url !== "string") {

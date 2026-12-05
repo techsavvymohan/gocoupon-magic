@@ -441,9 +441,13 @@ extensionRouter.post("/verify-report", async (req: Request, res: Response) => {
     if (targetDeal) {
       if (success) {
         targetDeal.usesCount = (targetDeal.usesCount || 0) + 1;
-        targetDeal.verified = true;
         targetDeal.verifiedDate = "Just now";
-        targetDeal.badge = "Verified";
+        const extSecret = process.env.EXTENSION_TELEMETRY_SECRET;
+        const incomingSecret = req.headers["x-extension-secret"];
+        if (extSecret && incomingSecret === extSecret) {
+          targetDeal.verified = true;
+          targetDeal.badge = "Verified";
+        }
       }
       await dealsDb.upsertDeals([targetDeal]).catch(() => {});
     }

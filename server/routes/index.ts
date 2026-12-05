@@ -31,6 +31,7 @@ import {
   handleUpdateEvent,
   handleDeleteEvent,
   requireAdminAuth,
+  requireAdminRole,
 } from "./admin.js";
 import { blogsRouter } from "./blogs.js";
 import { uploadRouter } from "./upload.js";
@@ -81,7 +82,7 @@ admitadRouter.post("/sync", requireAdminAuth, async (_req, res) => {
 // Dedicated Settings & SEO Router (serves /api/settings)
 const settingsRouter = ExpressRouter();
 settingsRouter.get("/", handleGetSettings);
-settingsRouter.put("/", requireAdminAuth, handlePutSettings);
+settingsRouter.put("/", requireAdminRole(["admin"]), handlePutSettings);
 
 // Dedicated Events & Festivals Router (serves /api/events)
 const eventsRouter = ExpressRouter();
