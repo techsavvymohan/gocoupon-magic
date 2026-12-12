@@ -9,6 +9,7 @@
 
 import { Router, type Request, type Response } from "express";
 import { sendPriceDropEmail } from "../services/email.js";
+import { lookupLiveProductPrice } from "../services/price-lookup.js";
 import { apiRateLimiter } from "../../src/lib/services/rate-limiter.js";
 
 export interface PushAlertRegistration {
@@ -106,16 +107,17 @@ alertsRouter.get("/check", async (req: Request, res: Response) => {
   const results = [];
 
   for (const alert of activeAlerts) {
-    const simulatedDrop = Math.round(alert.initialPrice * 0.92);
-    const triggered = simulatedDrop <= alert.targetPrice;
+    const liveCheck = await lookupLiveProductPrice(alert);
+    const currentPrice = liveCheck.found && liveCheck.price !== null ? liveCheck.price : null;
+    const triggered = currentPrice !== null && currentPrice <= alert.targetPrice;
 
-    if (triggered) {
+    if (triggered && currentPrice !== null) {
       if (alert.email) {
         sendPriceDropEmail({
           to: alert.email,
           productTitle: alert.productTitle,
           storeName: alert.store || "Online Store",
-          currentPrice: simulatedDrop,
+          currentPrice,
           targetPrice: alert.targetPrice,
           productUrl: `https://gocoupon.io/compare?q=${encodeURIComponent(alert.productTitle)}`,
         }).catch((err) => console.error("[Alerts Email Error]:", err));
@@ -131,7 +133,8 @@ alertsRouter.get("/check", async (req: Request, res: Response) => {
       alertId: alert.id,
       productId: alert.productId,
       targetPrice: alert.targetPrice,
-      currentPrice: simulatedDrop,
+      currentPrice,
+      source: liveCheck.source,
       notified: triggered,
     });
   }

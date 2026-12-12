@@ -19,7 +19,7 @@ import { toast } from "sonner";
 
 export interface RealtimeEvent {
   type: string;
-  payload?: any;
+  payload?: Record<string, unknown>;
   timestamp: string;
 }
 
@@ -27,7 +27,7 @@ interface RealtimeContextValue {
   isConnected: boolean;
   isSyncing: boolean;
   lastEvent: RealtimeEvent | null;
-  broadcastLocalEvent: (type: string, payload?: any) => void;
+  broadcastLocalEvent: (type: string, payload?: Record<string, unknown>) => void;
   triggerManualRefresh: () => Promise<void>;
 }
 
@@ -101,11 +101,12 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
         case "deal:clicked":
           // Realtime click counter animation update
-          queryClient.setQueriesData({ queryKey: ["deals"] }, (old: any) => {
-            if (!old || !Array.isArray(old.deals)) return old;
+          queryClient.setQueriesData({ queryKey: ["deals"] }, (old: unknown) => {
+            const cached = old as { deals?: Array<{ id: string; usesCount?: number }> } | undefined;
+            if (!cached || !Array.isArray(cached.deals)) return old;
             return {
-              ...old,
-              deals: old.deals.map((d: any) =>
+              ...cached,
+              deals: cached.deals.map((d) =>
                 d.id === event.payload?.dealId
                   ? { ...d, usesCount: (d.usesCount || 0) + 1 }
                   : d
@@ -123,7 +124,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   // Broadcast an event locally across all tabs
   const broadcastLocalEvent = useCallback(
-    (type: string, payload?: any) => {
+    (type: string, payload?: Record<string, unknown>) => {
       const event: RealtimeEvent = {
         type,
         payload,
@@ -183,7 +184,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined" || !("EventSource" in window)) return;
 
     let eventSource: EventSource | null = null;
-    let reconnectTimeout: any = null;
+    let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
     let isMounted = true;
 
     function connect() {

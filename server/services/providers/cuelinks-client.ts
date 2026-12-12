@@ -20,6 +20,7 @@ import type { StoreCoupon } from "../../../src/lib/services/canonical-types.js";
 import type { DealRecord, DealCategory, DealBadge } from "../../../src/lib/server-data/deals-db.js";
 import { setLiveDeals } from "../../../src/lib/server-data/deals-db.js";
 import { resolveStoreLogo } from "../../../src/lib/services/store-logo-resolver.js";
+import { getCuratedFallbackCoupons, getCuratedFallbackCampaigns } from "./cuelinks-fallback.js";
 
 const CUELINKS_V3_BASE_URL = "https://developers.cuelinks.com/pub_api/v3";
 
@@ -84,19 +85,71 @@ export interface CuelinksConnectionStatus {
   apiVersion?: string;
 }
 
-export function parseExpiryTimestamp(endDate?: string): number | null {
-  if (!endDate) return null;
-  const clean = String(endDate).trim();
-  if (!clean) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-    return new Date(`${clean}T23:59:59.999Z`).getTime();
-  }
-  if (clean.endsWith("T00:00:00.000Z") || clean.endsWith("T00:00:00Z") || clean.endsWith("T00:00:00+00:00")) {
-    const datePart = clean.slice(0, 10);
-    return new Date(`${datePart}T23:59:59.999Z`).getTime();
-  }
-  const parsed = new Date(clean).getTime();
-  return isNaN(parsed) ? null : parsed;
+import { parseExpiryTimestamp } from "../../../src/lib/shared/deal-filter-helpers.js";
+export { parseExpiryTimestamp };
+
+interface CuelinksCategoryRaw {
+  name?: string;
+}
+
+interface CuelinksOfferRaw {
+  id?: string | number;
+  status?: string;
+  end_date?: string;
+  start_date?: string;
+  campaign_name?: string;
+  campaign_id?: string | number;
+  domain?: string;
+  tracking_url?: string;
+  url?: string;
+  coupon_code?: string;
+  code?: string;
+  title?: string;
+  description?: string;
+  terms?: string;
+  minimum_order?: string | number;
+  offer_type?: string;
+  categories?: Array<string | CuelinksCategoryRaw>;
+  image?: string;
+  percent_off?: string | number;
+  discount_price?: string | number;
+  original_price?: string | number;
+  discount?: string;
+}
+
+interface CuelinksCampaignRaw {
+  id?: string | number;
+  name?: string;
+  domain?: string;
+  payout_type?: string;
+  payout?: string | number;
+  payout_currency?: string;
+  access_status?: CuelinksCampaign["status"];
+  deeplink_allowed?: boolean;
+  categories?: Array<string | CuelinksCategoryRaw>;
+  epc_7d?: string;
+  epc_90d?: string;
+  tracking_url?: string;
+}
+
+interface CuelinksTransactionRaw {
+  id?: string | number;
+  transaction_id?: string | number;
+  campaign_id?: number;
+  campaign_name?: string;
+  status?: string;
+  order_amount?: string | number;
+  user_commission?: string | number;
+  commission?: string | number;
+  currency?: string;
+  subid?: string;
+  subid1?: string;
+  subid2?: string;
+  subid3?: string;
+  subid4?: string;
+  subid5?: string;
+  transaction_date?: string;
+  created_at?: string;
 }
 
 // In-memory cache for API responses
@@ -104,7 +157,7 @@ interface CacheEntry<T> {
   data: T;
   expiresAt: number;
 }
-const memoryCache = new Map<string, CacheEntry<any>>();
+const memoryCache = new Map<string, CacheEntry<unknown>>();
 
 function getCached<T>(key: string): T | null {
   const entry = memoryCache.get(key);
@@ -349,13 +402,13 @@ export async function testCuelinksConnection(): Promise<CuelinksConnectionStatus
       message: `Cuelinks API v3 authentication failed: ${errMsg}`,
       latencyMs,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       configured: true,
       connected: false,
       publisherId: config.publisherId,
       channelId: config.channelId || undefined,
-      message: `Connection failed: ${err?.message || "Network error"}`,
+      message: `Connection failed: ${err instanceof Error ? err.message : "Network error"}`,
       latencyMs: Date.now() - startTime,
     };
   }
@@ -364,7 +417,7 @@ export async function testCuelinksConnection(): Promise<CuelinksConnectionStatus
 /**
  * Helper to extract discount label from Cuelinks offer payload
  */
-export function extractDiscountFromOffer(o: any): string {
+export function extractDiscountFromOffer(o: CuelinksOfferRaw): string {
   if (o.percent_off && Number(o.percent_off) > 0) {
     return `${o.percent_off}% OFF`;
   }
@@ -466,7 +519,9 @@ export async function fetchCuelinksCoupons(options: {
             endDate: o.end_date || new Date(Date.now() + 30 * 86400000).toISOString(),
             affiliateUrl: trackingUrl,
             offerType: o.offer_type === "deal" ? "deal" : "coupon",
-            categories: Array.isArray(o.categories) ? o.categories.map((c: any) => c.name || c) : [],
+            categories: Array.isArray(o.categories)
+              ? o.categories.map((c: string | CuelinksCategoryRaw) => (typeof c === "string" ? c : c.name || ""))
+              : [],
             status: "active",
             imageUrl: o.image || undefined,
             percentOff: o.percent_off ? Number(o.percent_off) : undefined,
@@ -476,14 +531,14 @@ export async function fetchCuelinksCoupons(options: {
         setCached(cacheKey, normalized, 15 * 60 * 1000); // 15 mins
         return normalized;
       }
-    } catch (err: any) {
-      console.warn("[Cuelinks V3] /offers query failed, using fallback:", err?.message || err);
+    } catch (err: unknown) {
+      console.warn("[Cuelinks V3] /offers query failed, using fallback:", err instanceof Error ? err.message : err);
     }
   }
 
   // Curated Fallback
   const store = (storeNameOrDomain || "").toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, "").split(".")[0];
-  const mockCoupons = getCuratedFallbackCoupons();
+  const mockCoupons = getCuratedFallbackCoupons(buildCuelinksRedirectUrl);
 
   const filtered = !store
     ? mockCoupons
@@ -536,7 +591,7 @@ export async function fetchCuelinksCampaigns(options: {
         const json = await res.json();
         const rawCampaigns = Array.isArray(json.data) ? json.data : [];
 
-        const normalized: CuelinksCampaign[] = rawCampaigns.map((c: any) => ({
+        const normalized: CuelinksCampaign[] = (rawCampaigns as CuelinksCampaignRaw[]).map((c) => ({
           id: Number(c.id),
           name: c.name || "Merchant Campaign",
           domain: c.domain || "",
@@ -545,7 +600,9 @@ export async function fetchCuelinksCampaigns(options: {
           payoutCurrency: c.payout_currency || "INR",
           status: c.access_status || "open",
           deepLinkAllowed: Boolean(c.deeplink_allowed ?? true),
-          categories: Array.isArray(c.categories) ? c.categories.map((cat: any) => cat.name || cat) : [],
+          categories: Array.isArray(c.categories)
+            ? c.categories.map((cat) => (typeof cat === "string" ? cat : cat.name || ""))
+            : [],
           epc7d: c.epc_7d,
           epc90d: c.epc_90d,
           trackingUrl: c.tracking_url,
@@ -554,8 +611,8 @@ export async function fetchCuelinksCampaigns(options: {
         setCached(cacheKey, normalized, 60 * 60 * 1000); // 1 hour
         return normalized;
       }
-    } catch (err: any) {
-      console.warn("[Cuelinks V3] /campaigns query failed, using fallback:", err?.message || err);
+    } catch (err: unknown) {
+      console.warn("[Cuelinks V3] /campaigns query failed, using fallback:", err instanceof Error ? err.message : err);
     }
   }
 
@@ -716,8 +773,8 @@ function loadInitialDealsFromDisk(): DealRecord[] {
         return parsed.deals;
       }
     }
-  } catch (err: any) {
-    console.warn("[Cuelinks Client] Could not load initial live-deals.json:", err?.message);
+  } catch (err: unknown) {
+    console.warn("[Cuelinks Client] Could not load initial live-deals.json:", err instanceof Error ? err.message : err);
   }
   return [];
 }
@@ -780,7 +837,7 @@ export function setLiveDealsPool(deals: DealRecord[]): void {
 /**
  * Helper to write JSON files atomically with temporary file swap and backup.
  */
-function atomicWriteDealsFile(filePath: string, payload: any): void {
+function atomicWriteDealsFile(filePath: string, payload: unknown): void {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -846,8 +903,8 @@ export function addDealToPool(deal: DealRecord): void {
     if (fs.existsSync(path.dirname(distPath))) {
       atomicWriteDealsFile(distPath, payload);
     }
-  } catch (err: any) {
-    console.warn("[Cuelinks Client] Could not persist added deal to disk:", err?.message);
+  } catch (err: unknown) {
+    console.warn("[Cuelinks Client] Could not persist added deal to disk:", err instanceof Error ? err.message : err);
   }
 }
 
@@ -876,8 +933,8 @@ export function deleteDealFromPool(id: string): boolean {
       if (fs.existsSync(path.dirname(distPath))) {
         atomicWriteDealsFile(distPath, payload);
       }
-    } catch (err: any) {
-      console.warn("[Cuelinks Client] Could not persist deleted deal to disk:", err?.message);
+    } catch (err: unknown) {
+      console.warn("[Cuelinks Client] Could not persist deleted deal to disk:", err instanceof Error ? err.message : err);
     }
     return true;
   }
@@ -934,7 +991,7 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
       };
     }
 
-    const rawDeals: any[] = [];
+    const rawDeals: CuelinksOfferRaw[] = [];
     let totalPages = 1;
 
     // 1. Fetch Page 1 to inspect total available pages
@@ -957,8 +1014,8 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
           totalPages = json.meta.total_pages;
         }
       }
-    } catch (err: any) {
-      console.warn("[Cuelinks 24/7 Syncer] Page 1 fetch failed:", err?.message);
+    } catch (err: unknown) {
+      console.warn("[Cuelinks 24/7 Syncer] Page 1 fetch failed:", err instanceof Error ? err.message : err);
     }
 
     const targetPages = maxPages > 0 ? Math.min(maxPages, totalPages) : totalPages;
@@ -1052,7 +1109,9 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
           o.tracking_url ||
           buildCuelinksRedirectUrl({ merchantUrl: `https://${o.domain || "gocoupon.io"}` }),
         offerType: o.offer_type === "deal" ? "deal" : "coupon",
-        categories: Array.isArray(o.categories) ? o.categories.map((c: any) => c.name || c) : [],
+        categories: Array.isArray(o.categories)
+          ? o.categories.map((c) => (typeof c === "string" ? c : c.name || ""))
+          : [],
         status: "active",
         imageUrl: o.image || undefined,
         percentOff: o.percent_off ? Number(o.percent_off) : undefined,
@@ -1158,8 +1217,8 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
       if (fs.existsSync(path.dirname(distPath))) {
         atomicWriteDealsFile(distPath, payload);
       }
-    } catch (saveErr: any) {
-      console.warn("[Cuelinks 24/7 Syncer] Could not persist to disk:", saveErr?.message);
+    } catch (saveErr: unknown) {
+      console.warn("[Cuelinks 24/7 Syncer] Could not persist to disk:", saveErr instanceof Error ? saveErr.message : saveErr);
     }
 
     console.log(
@@ -1202,247 +1261,6 @@ export async function fetchCuelinksDeals(options: {
     deals = deals.filter((d) => d.category.toLowerCase().includes(c) || c.includes(d.category.toLowerCase()));
   }
   return deals.slice(0, options.limit || 50);
-}
-
-// ─── Curated Fallback Data ───────────────────────────────────────────────────
-
-function getCuratedFallbackCoupons(): CuelinksCouponOffer[] {
-  return [
-    {
-      id: "cue_amz_elec",
-      storeName: "Amazon India",
-      storeDomain: "amazon.in",
-      campaignId: 101,
-      code: "AMZTECH1500",
-      title: "Flat ₹1,500 Instant Off on Electronics",
-      description: "Save on headphones, laptops, and home sound systems above ₹15,000.",
-      discount: "₹1,500 OFF",
-      minOrder: 15000,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.amazon.in" }),
-      offerType: "coupon",
-      categories: ["Electronics", "Mobiles"],
-      status: "active",
-    },
-    {
-      id: "cue_fk_fashion",
-      storeName: "Flipkart",
-      storeDomain: "flipkart.com",
-      campaignId: 102,
-      code: "FLIPEXTRA500",
-      title: "Flat ₹500 Off on Minimum Purchase",
-      description: "Valid across fashion, home essentials, and lifestyle accessories.",
-      discount: "₹500 OFF",
-      minOrder: 2499,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.flipkart.com" }),
-      offerType: "coupon",
-      categories: ["Fashion", "Home"],
-      status: "active",
-    },
-    {
-      id: "cue_myntra_styles",
-      storeName: "Myntra",
-      storeDomain: "myntra.com",
-      campaignId: 103,
-      code: "MYNTRAFIRST15",
-      title: "15% Off on Trending Styles & Apparel",
-      description: "Extra 15% discount on orders above ₹1,999 for verified brands.",
-      discount: "15% OFF",
-      minOrder: 1999,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.myntra.com" }),
-      offerType: "coupon",
-      categories: ["Fashion"],
-      status: "active",
-    },
-    {
-      id: "cue_croma_mega",
-      storeName: "Croma",
-      storeDomain: "croma.com",
-      campaignId: 104,
-      code: "CROMA1K",
-      title: "Flat ₹1,000 Off on Major Appliances",
-      description: "Applicable on washing machines, ACs, and smart TVs above ₹20,000.",
-      discount: "₹1,000 OFF",
-      minOrder: 20000,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.croma.com" }),
-      offerType: "coupon",
-      categories: ["Electronics", "Home"],
-      status: "active",
-    },
-    {
-      id: "cue_boat_rock",
-      storeName: "boAt Lifestyle",
-      storeDomain: "boat-lifestyle.com",
-      campaignId: 105,
-      code: "BASSHEADS10",
-      title: "Extra 10% Off on boAt Audio & Wearables",
-      description: "Save on wireless earbuds, smartwatches, and Bluetooth speakers.",
-      discount: "10% OFF",
-      minOrder: 999,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.boat-lifestyle.com" }),
-      offerType: "coupon",
-      categories: ["Electronics"],
-      status: "active",
-    },
-    {
-      id: "cue_nykaa_beauty",
-      storeName: "Nykaa",
-      storeDomain: "nykaa.com",
-      campaignId: 106,
-      code: "NYKAAGLOW",
-      title: "Flat ₹300 Off on Skincare & Cosmetics",
-      description: "Valid on orders above ₹1,499 across luxury & everyday beauty.",
-      discount: "₹300 OFF",
-      minOrder: 1499,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.nykaa.com" }),
-      offerType: "coupon",
-      categories: ["Beauty"],
-      status: "active",
-    },
-    {
-      id: "cue_ajio_trend",
-      storeName: "Ajio",
-      storeDomain: "ajio.com",
-      campaignId: 107,
-      code: "AJIOMANIA",
-      title: "Extra 20% Off on Footwear & International Brands",
-      description: "Maximum discount ₹1,000 on minimum cart value ₹2,990.",
-      discount: "20% OFF",
-      minOrder: 2990,
-      startDate: "2026-01-01T00:00:00Z",
-      endDate: "2026-12-31T23:59:59Z",
-      affiliateUrl: buildCuelinksRedirectUrl({ merchantUrl: "https://www.ajio.com" }),
-      offerType: "coupon",
-      categories: ["Fashion"],
-      status: "active",
-    },
-  ];
-}
-
-function getCuratedFallbackCampaigns(): CuelinksCampaign[] {
-  return [
-    {
-      id: 101,
-      name: "Amazon India CPS",
-      domain: "amazon.in",
-      payoutType: "CPS",
-      payoutRate: "Up to 7.0%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["E-commerce", "Electronics", "General"],
-    },
-    {
-      id: 102,
-      name: "Flipkart CPS",
-      domain: "flipkart.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 8.5%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["E-commerce", "Fashion", "Mobiles"],
-    },
-    {
-      id: 103,
-      name: "Myntra CPS",
-      domain: "myntra.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 6.2%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Fashion", "Beauty"],
-    },
-    {
-      id: 104,
-      name: "Croma CPS",
-      domain: "croma.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 4.0%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Electronics", "Appliances"],
-    },
-    {
-      id: 105,
-      name: "boAt Lifestyle CPS",
-      domain: "boat-lifestyle.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 5.5%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Electronics", "Audio"],
-    },
-    {
-      id: 106,
-      name: "Nykaa CPS",
-      domain: "nykaa.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 5.0%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Beauty", "Cosmetics"],
-    },
-    {
-      id: 107,
-      name: "Ajio CPS",
-      domain: "ajio.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 7.5%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Fashion"],
-    },
-    {
-      id: 108,
-      name: "Tata CLiQ CPS",
-      domain: "tatacliq.com",
-      payoutType: "CPS",
-      payoutRate: "Up to 5.0%",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Electronics", "Fashion"],
-    },
-    {
-      id: 109,
-      name: "Swiggy CPS",
-      domain: "swiggy.com",
-      payoutType: "CPO",
-      payoutRate: "₹45 per order",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Food"],
-    },
-    {
-      id: 110,
-      name: "Zomato CPS",
-      domain: "zomato.com",
-      payoutType: "CPO",
-      payoutRate: "₹35 per order",
-      payoutCurrency: "INR",
-      status: "open",
-      deepLinkAllowed: true,
-      categories: ["Food"],
-    },
-  ];
 }
 
 export interface CuelinksTransaction {
@@ -1503,7 +1321,7 @@ export async function fetchCuelinksTransactions(options: {
     const json = await resp.json();
     const rawList = Array.isArray(json?.data) ? json.data : [];
 
-    const transactions: CuelinksTransaction[] = rawList.map((item: any) => {
+    const transactions: CuelinksTransaction[] = (rawList as CuelinksTransactionRaw[]).map((item) => {
       const rawStatus = String(item.status || "pending").toLowerCase();
       let status: "approved" | "pending" | "rejected" | "cancelled" = "pending";
       if (rawStatus.includes("approv") || rawStatus.includes("paid")) status = "approved";
@@ -1534,8 +1352,8 @@ export async function fetchCuelinksTransactions(options: {
       page: json?.meta?.page || 1,
       totalPages: json?.meta?.total_pages || 1,
     };
-  } catch (err: any) {
-    console.warn("[Cuelinks Transactions API] Error:", err?.message);
+  } catch (err: unknown) {
+    console.warn("[Cuelinks Transactions API] Error:", err instanceof Error ? err.message : err);
     return { transactions: [], total: 0, page: 1, totalPages: 0 };
   }
 }

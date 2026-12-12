@@ -19,80 +19,25 @@ import {
   buildSmartMerchantDeepLink,
 } from "../../src/lib/services/store-registry.js";
 import { findDirectAffiliatePartner } from "../../src/lib/server-data/direct-affiliates.js";
+import {
+  ADMITAD_DOMAINS,
+  CJ_DOMAINS,
+  CUELINKS_DOMAINS,
+  EARNKARO_DOMAINS,
+  IMPACT_DOMAINS,
+  detectDevice,
+  extractMerchantDestination,
+  isBotUserAgent,
+  isHostMatch as isDomainHostMatch,
+  isUrlHost,
+  matchAdmitadCampaignLink,
+  matchEarnKaroDirectLink,
+  resolveMerchantHomepageFallback,
+  sanitizeRedirectTarget,
+} from "../../src/lib/shared/redirect-helpers.js";
 
+export { extractMerchantDestination };
 export const redirectRouter = Router();
-
-/**
- * Helper to determine device type from User-Agent string.
- */
-function detectDevice(ua: string): "mobile" | "tablet" | "desktop" {
-  if (!ua) return "desktop";
-  if (/ipad|tablet|(android(?!.*mobile))/i.test(ua)) return "tablet";
-  if (/mobile|iphone|ipod|blackberry|opera mini|iemobile|wpdesktop/i.test(ua)) return "mobile";
-  return "desktop";
-}
-
-/**
- * Detects automated search crawlers, AI scrapers, headless browsers, and link-preview bots
- * so they do not inflate outbound affiliate click counts or degrade network EPC/CR.
- */
-function isBotUserAgent(ua: string): boolean {
-  if (!ua || ua.trim().length < 10) return true;
-  return /(googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|bytespider|gptbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai|ccbot|cohere-ai|applebot|meta-externalagent|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|pinterestbot|headlesschrome|puppeteer|playwright|selenium|phantomjs|python-requests|aiohttp|httpx|go-http-client|scrapy|wget)/i.test(
-    ua
-  );
-}
-
-/**
- * Extracts the real destination merchant URL from an affiliate or proxy link.
- * Handles Cuelinks (linksredirect.com), Admitad, nested redirects, and clean URLs.
- */
-export function extractMerchantDestination(rawUrl: string): string {
-  if (!rawUrl || rawUrl === "#" || rawUrl.startsWith("javascript:")) {
-    return "https://gocoupon.io";
-  }
-
-  let cleanUrl = rawUrl.trim();
-
-  // If this is an internal redirect wrapper (/api/redirect/deal or /out), unwrap the target URL
-  if (cleanUrl.startsWith("/api/redirect/deal") || cleanUrl.startsWith("/out") || cleanUrl.includes("/api/redirect/deal?")) {
-    try {
-      const parsed = new URL(cleanUrl, "https://gocoupon.io");
-      const embeddedUrl = parsed.searchParams.get("url") || parsed.searchParams.get("target") || parsed.searchParams.get("dest");
-      if (embeddedUrl && /^https?:\/\//i.test(embeddedUrl)) {
-        cleanUrl = decodeURIComponent(embeddedUrl);
-      }
-    } catch { }
-  }
-
-  // If this is a Cuelinks linksredirect.com wrapper, extract the embedded destination `url` parameter
-  if (cleanUrl.includes("linksredirect.com") || cleanUrl.includes("clnk.in")) {
-    try {
-      const parsed = new URL(cleanUrl);
-      const embeddedUrl = parsed.searchParams.get("url") || parsed.searchParams.get("target");
-      if (embeddedUrl && /^https?:\/\//i.test(embeddedUrl)) {
-        cleanUrl = decodeURIComponent(embeddedUrl);
-      }
-    } catch {
-      // Regex fallback
-      const match = cleanUrl.match(/[?&]url=([^&]+)/i);
-      if (match && match[1]) {
-        try {
-          cleanUrl = decodeURIComponent(match[1]);
-        } catch {
-          cleanUrl = match[1];
-        }
-      }
-    }
-  }
-
-  // Ensure absolute protocol
-  if (!/^https?:\/\//i.test(cleanUrl)) {
-    cleanUrl = `https://${cleanUrl}`;
-  }
-
-  return cleanUrl;
-}
 
 /**
  * Primary Outbound Deal Redirector.
@@ -135,9 +80,10 @@ export async function handleDealRedirect(req: Request, res: Response) {
   if ((!rawUrl || rawUrl === "#" || rawUrl === "about:blank" || /^(javascript|data|vbscript|file):/i.test(rawUrl)) && dealId && dealId !== "unknown") {
     try {
       const deals = getLiveDealsPool();
-      const matched = deals.find((d: any) => String(d.id) === String(dealId));
+      const matched = deals.find((d) => String(d.id) === String(dealId));
       if (matched) {
-        rawUrl = ((matched as any).link || (matched as any).url || (matched as any).affiliateUrl || "").trim();
+        const matchedRecord = matched as unknown as Record<string, unknown>;
+        rawUrl = String(matchedRecord.link || matchedRecord.url || matchedRecord.affiliateUrl || "").trim();
         if (!store || store === "Partner Store") {
           store = matched.storeName || store;
         }
@@ -151,142 +97,19 @@ export async function handleDealRedirect(req: Request, res: Response) {
           title = matched.title || title;
         }
       }
-    } catch (err: any) {
-      console.warn("[DealRedirect] Error resolving deal by dealId:", err.message);
+    } catch (err: unknown) {
+      console.warn("[DealRedirect] Error resolving deal by dealId:", err instanceof Error ? err.message : String(err));
     }
   }
 
   // If rawUrl is still missing, "#", or blank, fallback to known merchant homepage
   if (!rawUrl || rawUrl === "#" || rawUrl === "about:blank" || /^(javascript|data|vbscript|file):/i.test(rawUrl)) {
-    const storeQuery = `${slug} ${store}`.toLowerCase().trim();
-    const KNOWN_MERCHANT_HOMEPAGES: Record<string, string> = {
-      boat: "https://www.boat-lifestyle.com",
-      "boat-lifestyle": "https://www.boat-lifestyle.com",
-      boatlifestyle: "https://www.boat-lifestyle.com",
-      hostinger: "https://www.hostinger.in",
-      meesho: "https://www.meesho.com",
-      croma: "https://www.croma.com",
-      "tata-cliq": "https://www.tatacliq.com",
-      tatacliq: "https://www.tatacliq.com",
-      "1mg": "https://www.1mg.com",
-      tata1mg: "https://www.1mg.com",
-      "tata-1mg": "https://www.1mg.com",
-      nykaa: "https://www.nykaa.com",
-      myntra: "https://www.myntra.com",
-      flipkart: "https://www.flipkart.com",
-      amazon: "https://www.amazon.in",
-      ajio: "https://www.ajio.com",
-      swiggy: "https://www.swiggy.com",
-      zomato: "https://www.zomato.com",
-      dominos: "https://www.dominos.co.in",
-      pizzahut: "https://www.pizzahut.co.in",
-      mamaearth: "https://www.mamaearth.in",
-      makemytrip: "https://www.makemytrip.com",
-      goibibo: "https://www.goibibo.com",
-      easemytrip: "https://www.easemytrip.com",
-      booking: "https://www.booking.com",
-      agoda: "https://www.agoda.com",
-      dell: "https://www.dell.com",
-      samsung: "https://www.samsung.com",
-      lenovo: "https://www.lenovo.com",
-      hp: "https://www.hp.com",
-      puma: "https://in.puma.com",
-      adidas: "https://www.adidas.co.in",
-      nike: "https://www.nike.com/in",
-      aliexpress: "https://www.aliexpress.com",
-      udemy: "https://www.udemy.com",
-      coursera: "https://www.coursera.org",
-      namecheap: "https://www.namecheap.com",
-      godaddy: "https://www.godaddy.com",
-      kinguin: "https://www.kinguin.net",
-      g2a: "https://www.g2a.com",
-      dhgate: "https://www.dhgate.com",
-      alibaba: "https://www.alibaba.com",
-      ashford: "https://www.ashford.com",
-      firstcry: "https://www.firstcry.com",
-      pepperfry: "https://www.pepperfry.com",
-      bewakoof: "https://www.bewakoof.com",
-      netmeds: "https://www.netmeds.com",
-      pharmeasy: "https://www.pharmeasy.in",
-      mivi: "https://www.mivi.in",
-      palmonas: "https://www.palmonas.com",
-      gonoise: "https://www.gonoise.com",
-      noise: "https://www.gonoise.com",
-      jockey: "https://www.jockey.in",
-      // EarnKaro stores
-      "dot-and-key": "https://www.dotandkey.com",
-      dotandkey: "https://www.dotandkey.com",
-      mcaffeine: "https://www.mcaffeine.com",
-      "m-caffeine": "https://www.mcaffeine.com",
-      shopsy: "https://www.shopsy.in",
-      themancompany: "https://www.themancompany.com",
-      "the-man-company": "https://www.themancompany.com",
-      plum: "https://plumgoodness.com",
-      plumgoodness: "https://plumgoodness.com",
-      "plum-goodness": "https://plumgoodness.com",
-      // Admitad campaigns
-      acer: "https://www.acer.com",
-      asus: "https://www.asus.com",
-      walmart: "https://www.walmart.com",
-      raynatours: "https://www.raynatours.com",
-      "rayna-tours": "https://www.raynatours.com",
-      chicme: "https://www.chicme.com",
-      wondershare: "https://www.wondershare.com",
-      hellomolly: "https://www.hellomolly.com",
-      "hello-molly": "https://www.hellomolly.com",
-      // Popular brands & merchants
-      lenskart: "https://www.lenskart.com",
-      purplle: "https://www.purplle.com",
-      sugar: "https://in.sugarcosmetics.com",
-      beyoung: "https://www.beyoung.in",
-      snitch: "https://www.snitch.co.in",
-      xyxx: "https://xyxxcrew.com",
-      marksandspencer: "https://www.marksandspencer.in",
-      lifestyle: "https://www.lifestylestores.com",
-      shoppersstop: "https://www.shoppersstop.com",
-      titan: "https://www.titan.co.in",
-      fastrack: "https://www.fastrack.in",
-      casio: "https://www.casioindiashop.com",
-      boult: "https://www.boultaudio.com",
-      hammer: "https://hammeronline.in",
-      portronics: "https://www.portronics.com",
-      zepto: "https://www.zeptonow.com",
-      blinkit: "https://www.blinkit.com",
-      bigbasket: "https://www.bigbasket.com",
-      reliancedigital: "https://www.reliancedigital.in",
-      vijaysales: "https://www.vijaysales.com",
-      wakefit: "https://www.wakefit.co",
-      urbanladder: "https://www.urbanladder.com",
-      semrush: "https://www.semrush.com",
-      envato: "https://elements.envato.com",
-      sephora: "https://sephora.nnnow.com",
-      crocs: "https://www.crocs.in",
-    };
-
-    let resolvedFallback: string | null = null;
-    for (const [key, homeUrl] of Object.entries(KNOWN_MERCHANT_HOMEPAGES)) {
-      if (storeQuery.includes(key)) {
-        resolvedFallback = homeUrl;
-        break;
-      }
-    }
-
+    const resolvedFallback = resolveMerchantHomepageFallback(slug, store);
     if (resolvedFallback) {
       rawUrl = resolvedFallback;
     } else {
-      const candidateName = (slug || store)
-        .toLowerCase()
-        .replace(/^www\./, "")
-        .replace(/-(coupons?|offers?|deals?|store|shop|online)$/i, "")
-        .replace(/[^a-z0-9]/g, "")
-        .trim();
-
-      if (candidateName && candidateName !== "unknown" && candidateName !== "partnerstore" && candidateName.length >= 2) {
-        rawUrl = `https://www.${candidateName}.com`;
-      } else {
-        res.redirect(302, "/offers");
-        return;
-      }
+      res.redirect(302, "/offers");
+      return;
     }
   }
 
@@ -296,42 +119,15 @@ export async function handleDealRedirect(req: Request, res: Response) {
     rawHostname = new URL(rawUrl).hostname.toLowerCase();
   } catch { }
 
-  const isHostMatch = (domains: string[]) => {
-    return domains.some((d) => rawHostname === d || rawHostname.endsWith("." + d));
-  };
+  const isHostMatch = (domains: string[]) => isDomainHostMatch(rawHostname, domains);
 
   const isCuelinks =
-    isHostMatch(["linksredirect.com", "clnk.in", "cuelinks.com"]) ||
+    isHostMatch(CUELINKS_DOMAINS) ||
     rawUrl.includes("linksredirect.com");
 
-  const isCj = isHostMatch([
-    "tkqlhce.com",
-    "anrdoezrs.net",
-    "dpbolvw.net",
-    "jdoqocy.com",
-    "kqzyfj.com",
-    "emjcd.com",
-    "qksrv.net",
-    "cj.com",
-  ]);
+  const isCj = isHostMatch(CJ_DOMAINS);
 
-  const isAdmitad = isHostMatch([
-    "admitad.com",
-    "alitems.com",
-    "lenmit.com",
-    "mitgo.com",
-    "cityads.com",
-    "rzekl.com",
-    "tjzuh.com",
-    "bednari.com",
-    "kjuzv.com",
-    "hxbok.com",
-    "ntzgd.com",
-    "ali.click",
-    "fas.st",
-    "artfut.com",
-    "xpuvo.com",
-  ]);
+  const isAdmitad = isHostMatch(ADMITAD_DOMAINS);
 
   // Generate authoritative Click ID and subID parameters before any network branch
   const clientIp =
@@ -350,19 +146,13 @@ export async function handleDealRedirect(req: Request, res: Response) {
   const subid4 = clickId; // Crucial for S2S conversion postback reconciliation!
   const subid5 = device;
 
-  const isEarnKaro = isHostMatch([
-    "myntr.it",
-    "fktr.in",
-    "ajiio.in",
-    "bitli.in",
-    "earnkaro.com",
-  ]);
+  const isEarnKaro = isHostMatch(EARNKARO_DOMAINS);
 
   const isAmazon =
     isHostMatch(["amazon.in", "amazon.com", "amzn.to"]) &&
     rawUrl.includes("tag=");
 
-  const isImpact = isHostMatch(["impact.com", "sjv.io"]);
+  const isImpact = isHostMatch(IMPACT_DOMAINS);
 
   // Destination merchant URL extracted from wrappers
   const cleanMerchant = extractMerchantDestination(rawUrl);
@@ -377,77 +167,15 @@ export async function handleDealRedirect(req: Request, res: Response) {
     }
   }
 
-  // High-commission direct networks mapping
-  const EARNKARO_DIRECT_LINKS: Record<string, string> = {
-    flipkart: "https://fktr.in/xL95eGk",
-    ajio: "https://ajiio.in/5gIGQ46",
-    "dot-and-key": "https://bitli.in/Q8p6Tb5",
-    dotandkey: "https://bitli.in/Q8p6Tb5",
-    mcaffeine: "https://bitli.in/30c3jZD",
-    shopsy: "https://bitli.in/X8hNAWk",
-    themancompany: "https://bitli.in/Aiq8ef4",
-    "the-man-company": "https://bitli.in/Aiq8ef4",
-  };
-
-  const ADMITAD_DIRECT_CAMPAIGNS: Record<string, string> = {
-    palmonas: "https://tjzuh.com/g/cozq2t2pxu9fa8ccb53848f53de592/",
-    bewakoof: "https://tjzuh.com/g/el5arbwari9fa8ccb5388f3bde6dea/",
-    mivi: "https://tjzuh.com/g/grfndh30zw9fa8ccb538a184524636/",
-    acer: "https://tjzuh.com/g/67hxm0ezhv9fa8ccb538759e60847d/",
-    asus: "https://tjzuh.com/g/9d2vnaf4jq9fa8ccb53803be1d2ce2/",
-    aliexpress: "https://rzekl.com/g/1e8d1144949fa8ccb53816525dc3e8/",
-    alibaba: "https://rzekl.com/g/pm1aev55cl9fa8ccb538219aa26f6f/",
-    walmart: "https://bednari.com/g/4jg2ecwjgp9fa8ccb538bef27d4341/",
-    raynatours: "https://xpuvo.com/g/ofc53p8nis9fa8ccb538e94db72a90/",
-    chicme: "https://rzekl.com/g/gf807z8tar9fa8ccb538312b8f391a/",
-    wondershare: "https://kjuzv.com/g/8u3trxihmw9fa8ccb538ef655e4ac9/",
-    "hello-molly": "https://ntzgd.com/g/v4mbsetakj9fa8ccb5385fd6c9cc83/",
-    hellomolly: "https://ntzgd.com/g/v4mbsetakj9fa8ccb5385fd6c9cc83/",
-  };
-
   let targetUrl = rawUrl;
 
-  // Branch 1: EarnKaro-specific stores (Ajio, Flipkart, Dot & Key, etc. where Cuelinks is unmonetized)
-  let matchedEarnKaro: string | null = null;
-  if (normTarget.includes("flipkart") || normTarget.includes("fktr.in")) matchedEarnKaro = EARNKARO_DIRECT_LINKS.flipkart;
-  else if (normTarget.includes("ajio") || normTarget.includes("ajiio.in")) matchedEarnKaro = EARNKARO_DIRECT_LINKS.ajio;
-  else if (normTarget.includes("dot") && normTarget.includes("key")) matchedEarnKaro = EARNKARO_DIRECT_LINKS["dot-and-key"];
-  else if (normTarget.includes("mcaffeine") || normTarget.includes("caffeine")) matchedEarnKaro = EARNKARO_DIRECT_LINKS.mcaffeine;
-  else if (normTarget.includes("shopsy")) matchedEarnKaro = EARNKARO_DIRECT_LINKS.shopsy;
-  else if (normTarget.includes("themancompany") || (normTarget.includes("man") && normTarget.includes("company"))) {
-    matchedEarnKaro = EARNKARO_DIRECT_LINKS.themancompany;
-  }
-
-  // Check if rawUrl is already an Admitad campaign link
-  let matchedAdmitadCampaign: string | null = null;
-  for (const [key, gotolink] of Object.entries(ADMITAD_DIRECT_CAMPAIGNS)) {
-    if (normTarget.includes(key)) {
-      matchedAdmitadCampaign = gotolink;
-      break;
-    }
-  }
+  const matchedEarnKaro = matchEarnKaroDirectLink(normTarget);
+  const matchedAdmitadCampaign = matchAdmitadCampaignLink(normTarget);
 
   const matchedDirectSaaS = findDirectAffiliatePartner(rawUrl, slug || store);
 
-  const isAmazonIn = (() => {
-    if (isHostMatch(["amazon.in"])) return true;
-    try {
-      const h = new URL(cleanMerchant).hostname.toLowerCase();
-      return h === "amazon.in" || h.endsWith(".amazon.in");
-    } catch {
-      return false;
-    }
-  })();
-
-  const isAmazonUs = (() => {
-    if (isHostMatch(["amazon.com"])) return true;
-    try {
-      const h = new URL(cleanMerchant).hostname.toLowerCase();
-      return h === "amazon.com" || h.endsWith(".amazon.com");
-    } catch {
-      return false;
-    }
-  })();
+  const isAmazonIn = isHostMatch(["amazon.in"]) || isUrlHost(cleanMerchant, ["amazon.in"]);
+  const isAmazonUs = isHostMatch(["amazon.com"]) || isUrlHost(cleanMerchant, ["amazon.com"]);
 
   if (matchedEarnKaro) {
     targetUrl = matchedEarnKaro;
@@ -542,14 +270,7 @@ export async function handleDealRedirect(req: Request, res: Response) {
       console.warn("[ClickTracker] Background logging notice:", err?.message);
     });
 
-  try {
-    const finalParsed = new URL(targetUrl);
-    if (!["http:", "https:"].includes(finalParsed.protocol)) {
-      targetUrl = "https://gocoupon.io";
-    }
-  } catch {
-    targetUrl = "https://gocoupon.io";
-  }
+  targetUrl = sanitizeRedirectTarget(targetUrl);
 
   // 3. Issue clean 302 redirect with security headers to the monetized affiliate link
   res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
@@ -606,8 +327,8 @@ redirectRouter.post("/deals/click", async (req: Request, res: Response) => {
       clickId: recorded.id,
       redirectUrl: safeDestination,
     });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || "Failed to log click." });
+  } catch (err: unknown) {
+    res.status(500).json({ success: false, error: err instanceof Error ? err.message : "Failed to log click." });
   }
 });
 
@@ -622,8 +343,8 @@ redirectRouter.get("/admin/clicks", requireAdminAuth, async (_req: Request, res:
       success: true,
       data: analytics,
     });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || "Failed to retrieve clicks." });
+  } catch (err: unknown) {
+    res.status(500).json({ success: false, error: err instanceof Error ? err.message : "Failed to retrieve clicks." });
   }
 });
 
@@ -638,7 +359,7 @@ redirectRouter.get("/admin/clicks/counts", requireAdminAuth, async (_req: Reques
       success: true,
       counts,
     });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err?.message || "Failed to retrieve counts." });
+  } catch (err: unknown) {
+    res.status(500).json({ success: false, error: err instanceof Error ? err.message : "Failed to retrieve counts." });
   }
 });

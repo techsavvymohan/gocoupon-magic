@@ -10,6 +10,7 @@
 import { memoryAlertRegistrations } from "../routes/alerts.js";
 import { alertsDb, dealsDb, queryPg, pruneExpiredCoupons } from "../services/db.js";
 import { sendPriceDropEmail } from "../services/email.js";
+import { lookupLiveProductPrice } from "../services/price-lookup.js";
 import {
   syncLiveCuelinksDeals,
   syncCuelinksTransactions,
@@ -50,35 +51,36 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
         } else if (data && data.length > 0) {
           // Map snake_case DB columns → camelCase DealRecord
           const { getLiveDeals, setLiveDeals } = await import("../../src/lib/server-data/deals-db.js");
+          type DealRecordType = ReturnType<typeof getLiveDeals>[number];
           const { setLiveDealsPool } = await import("../services/providers/cuelinks-client.js");
 
-          const adminDeals = data.map((d: any) => ({
-            id: d.id,
-            storeName: d.store_name,
-            storeSlug: d.store_slug,
-            storeLogo: d.store_logo,
-            title: d.title,
-            code: d.code,
-            discount: d.discount,
-            category: d.category,
-            badge: d.badge,
-            verified: d.verified,
-            verifiedDate: d.verified_date,
-            expiresIn: d.expires_in,
-            endDate: d.end_date,
-            minOrder: d.min_order,
-            terms: d.terms,
-            link: d.link,
-            usesCount: d.uses_count,
-            rating: d.rating,
-            votesCount: d.votes_count,
-            source: d.source,
-            status: d.status,
-            type: d.type,
-            isFeatured: d.is_featured,
-            featuredPriority: d.featured_priority,
-            campaignSource: d.campaign_source,
-            verificationStatus: d.verification_status,
+          const adminDeals: DealRecordType[] = (data as Array<Record<string, unknown>>).map((d) => ({
+            id: String(d.id || ""),
+            storeName: String(d.store_name || ""),
+            storeSlug: String(d.store_slug || ""),
+            storeLogo: d.store_logo ? String(d.store_logo) : undefined,
+            title: String(d.title || ""),
+            code: String(d.code || ""),
+            discount: String(d.discount || ""),
+            category: String(d.category || "General") as DealRecordType["category"],
+            badge: String(d.badge || "Verified") as DealRecordType["badge"],
+            verified: Boolean(d.verified),
+            verifiedDate: String(d.verified_date || ""),
+            expiresIn: String(d.expires_in || ""),
+            endDate: d.end_date ? String(d.end_date) : undefined,
+            minOrder: d.min_order ? String(d.min_order) : undefined,
+            terms: String(d.terms || ""),
+            link: String(d.link || ""),
+            usesCount: Number(d.uses_count || 0),
+            rating: d.rating !== undefined ? Number(d.rating) : undefined,
+            votesCount: d.votes_count !== undefined ? Number(d.votes_count) : undefined,
+            source: d.source ? String(d.source) : undefined,
+            status: d.status ? (String(d.status) as DealRecordType["status"]) : undefined,
+            type: d.type ? (String(d.type) as DealRecordType["type"]) : undefined,
+            isFeatured: Boolean(d.is_featured),
+            featuredPriority: d.featured_priority !== undefined ? Number(d.featured_priority) : undefined,
+            campaignSource: d.campaign_source ? String(d.campaign_source) : undefined,
+            verificationStatus: d.verification_status ? String(d.verification_status) : undefined,
           }));
 
           // Merge into the existing pool (never overwrite — only add missing)
@@ -101,8 +103,8 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
       } else {
         console.warn("⚠️ [Worker] supabaseAdmin not available — admin deal restore skipped.");
       }
-    } catch (err: any) {
-      console.warn("⚠️ [Worker] Admin deal restore from Supabase failed:", err?.message);
+    } catch (err: unknown) {
+      console.warn("⚠️ [Worker] Admin deal restore from Supabase failed:", err instanceof Error ? err.message : String(err));
     }
   }, 500); // Run FIRST, 500ms after boot
 
@@ -123,8 +125,8 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
         }
         console.log("✅ [Worker] Cuelinks 24/7 live sync initialized successfully.");
       }
-    } catch (err: any) {
-      console.warn("⚠️ [Worker] Initial Cuelinks 24/7 sync failed:", err?.message);
+    } catch (err: unknown) {
+      console.warn("⚠️ [Worker] Initial Cuelinks 24/7 sync failed:", err instanceof Error ? err.message : String(err));
     }
   }, 2000);
 
@@ -140,8 +142,8 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
 
       // Sync recent Cuelinks conversions
       syncCuelinksTransactions().catch((e) => console.warn("⚠️ [Worker] Boot Cuelinks transaction sync notice:", e.message));
-    } catch (err: any) {
-      console.warn("⚠️ [Worker] Initial Admitad sync failed:", err?.message);
+    } catch (err: unknown) {
+      console.warn("⚠️ [Worker] Initial Admitad sync failed:", err instanceof Error ? err.message : String(err));
     }
   }, 10000);
 
@@ -160,8 +162,8 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
         }, tgConfig.intervalMinutes * 60 * 1000);
         if (telegramInterval.unref) telegramInterval.unref();
       }
-    } catch (err: any) {
-      console.warn("[TelegramBot] Worker init notice:", err?.message);
+    } catch (err: unknown) {
+      console.warn("[TelegramBot] Worker init notice:", err instanceof Error ? err.message : String(err));
     }
   }, 5000);
 
@@ -169,7 +171,7 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
     admitadTickCount++;
 
     // 0. Auto-prune expired deals and coupons from Supabase & live pool
-    pruneExpiredCoupons().catch((e: any) => console.warn("[Worker] Expired pruner notice:", e?.message));
+    pruneExpiredCoupons().catch((e: unknown) => console.warn("[Worker] Expired pruner notice:", e instanceof Error ? e.message : String(e)));
     try {
       // 1. 24/7 Continuous Cuelinks API v3 Sync: prune expired & ingest live deals
       const config = getCuelinksConfig();
@@ -213,16 +215,18 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
       if (activeAlerts.length > 0) {
         console.log(`🔍 [Worker] Checking ${activeAlerts.length} active price alerts...`);
         for (const alert of activeAlerts) {
-          const simulatedDrop = Math.round(alert.initialPrice * 0.92);
-          if (simulatedDrop <= alert.targetPrice) {
-            console.log(`🔔 [Worker] Target met for ${alert.productTitle}: current ₹${simulatedDrop} <= target ₹${alert.targetPrice}`);
+          const liveCheck = await lookupLiveProductPrice(alert);
+          if (liveCheck.found && liveCheck.price !== null && liveCheck.price <= alert.targetPrice) {
+            console.log(
+              `🔔 [Worker] Target met for ${alert.productTitle}: live ₹${liveCheck.price} <= target ₹${alert.targetPrice} (${liveCheck.source})`
+            );
 
             if (alert.email) {
               sendPriceDropEmail({
                 to: alert.email,
                 productTitle: alert.productTitle,
                 storeName: alert.store || "Amazon / Flipkart",
-                currentPrice: simulatedDrop,
+                currentPrice: liveCheck.price,
                 targetPrice: alert.targetPrice,
                 productUrl: `https://gocoupon.io/compare?q=${encodeURIComponent(alert.productTitle)}`,
               }).catch((err) => console.error("[Worker Email Dispatch Error]:", err.message));
@@ -237,8 +241,8 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
           }
         }
       }
-    } catch (err: any) {
-      console.error("❌ [Worker] Error running background 24/7 sync:", err.message);
+    } catch (err: unknown) {
+      console.error("❌ [Worker] Error running background 24/7 sync:", err instanceof Error ? err.message : String(err));
     }
   }, intervalMs);
 
