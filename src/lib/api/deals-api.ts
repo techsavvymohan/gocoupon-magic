@@ -161,8 +161,8 @@ async function getStaticDeals(options: FetchDealsOptions = {}): Promise<DealsApi
       return (
         (d.title || "").toLowerCase().includes(qLower) ||
         dStore.includes(qLower) ||
-        qLower.includes(dStore) ||
-        (cleanQ.length >= 2 && (dStore.includes(cleanQ) || cleanQ.includes(dStore) || (d.title || "").toLowerCase().includes(cleanQ))) ||
+        (dStore !== "" && qLower.includes(dStore)) ||
+        (cleanQ.length >= 2 && (dStore.includes(cleanQ) || (dStore !== "" && cleanQ.includes(dStore)) || (d.title || "").toLowerCase().includes(cleanQ))) ||
         (d.storeSlug || "").toLowerCase().includes(qLower) ||
         (d.code || "").toLowerCase().includes(qLower) ||
         (d.discount || "").toLowerCase().includes(qLower) ||
@@ -186,20 +186,20 @@ async function getStaticDeals(options: FetchDealsOptions = {}): Promise<DealsApi
       diff = getDealTrendingScore(b) - getDealTrendingScore(a);
     } else if (sortBy === "discount") {
       const getDiscVal = (d: Deal) => {
-        const num = parseInt(d.discount.replace(/[^\d]/g, ""), 10);
+        const num = parseInt((d.discount || "").replace(/[^\d]/g, ""), 10);
         return isNaN(num) ? 0 : num;
       };
       diff = getDiscVal(b) - getDiscVal(a);
     } else if (sortBy === "verified") {
       diff = (a.badge === "Verified" ? -1 : 1) - (b.badge === "Verified" ? -1 : 1);
     } else if (sortBy === "store") {
-      diff = a.storeName.localeCompare(b.storeName);
+      diff = (a.storeName || "").localeCompare(b.storeName || "");
     }
     return order === "asc" ? -diff : diff;
   });
 
-  const limit = options.limit !== undefined ? (options.limit <= 0 ? filtered.length : options.limit) : 1000;
-  const offset = options.offset || 0;
+  const limit = options.limit !== undefined ? (options.limit <= 0 ? Math.max(1, filtered.length) : options.limit) : 1000;
+  const offset = Math.max(0, options.offset || 0);
   const paginated = filtered.slice(offset, offset + limit);
 
   return {

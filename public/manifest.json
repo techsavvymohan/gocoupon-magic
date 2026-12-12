@@ -43,7 +43,7 @@
     },
     {
       "name": "90-Day Price Tracker",
-      "url": "/price-history",
+      "url": "/compare#price-history",
       "description": "Track 90-day price trends and detect fake discounts"
     },
     {

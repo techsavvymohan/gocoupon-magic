@@ -228,9 +228,12 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
               }).catch((err) => console.error("[Worker Email Dispatch Error]:", err.message));
             }
 
-            // Flag as alerted in memory
+            // Flag as alerted in memory and persist deactivation in PostgreSQL
             alert.active = false;
             memoryAlertRegistrations.set(alert.id, alert);
+            alertsDb.deactivateAlert(alert.id).catch((err) =>
+              console.warn("[Worker] Failed to deactivate alert in DB:", err?.message)
+            );
           }
         }
       }

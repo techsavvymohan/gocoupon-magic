@@ -121,6 +121,7 @@ export function HeroStoreDealSearch() {
     if (trimmed.length < 2) {
       setMatchingStores([]);
       setMatchingDeals([]);
+      setIsLoadingDeals(false);
       return;
     }
 
@@ -129,6 +130,7 @@ export function HeroStoreDealSearch() {
     setMatchingStores(storeHits);
 
     // 2. Fetch matching live verified deals
+    let cancelled = false;
     setIsLoadingDeals(true);
     const timer = setTimeout(async () => {
       try {
@@ -148,15 +150,24 @@ export function HeroStoreDealSearch() {
             }
           } catch {}
         }
-        setMatchingDeals(deals.slice(0, 4));
+        if (!cancelled) {
+          setMatchingDeals(deals.slice(0, 4));
+        }
       } catch {
-        setMatchingDeals([]);
+        if (!cancelled) {
+          setMatchingDeals([]);
+        }
       } finally {
-        setIsLoadingDeals(false);
+        if (!cancelled) {
+          setIsLoadingDeals(false);
+        }
       }
     }, 120);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   // Click outside listener to dismiss dropdown

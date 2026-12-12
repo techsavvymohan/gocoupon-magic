@@ -102,6 +102,7 @@ apiRouter.use("/users", adminRouter);
 apiRouter.use("/blogs", blogsRouter);
 apiRouter.use("/admin/blogs", blogsRouter);
 apiRouter.use("/admin", uploadRouter);
+apiRouter.use("/admin/uploads", uploadRouter);
 apiRouter.use("/uploads", uploadRouter);
 apiRouter.use("/admin/brand-assets", brandAssetsRouter);
 apiRouter.use("/offers", dealsRouter);

@@ -292,13 +292,18 @@ export function FormattedText({ text }: { text: string }) {
         const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
         if (linkMatch) {
           const label = linkMatch[1];
-          const href = linkMatch[2].trim();
-          const isExternal = href.startsWith("http://") || href.startsWith("https://");
+          const rawHref = linkMatch[2].trim();
+          const isSafeHref =
+            /^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(rawHref);
+          if (!isSafeHref) {
+            return <FormattedText key={index} text={label} />;
+          }
+          const isExternal = rawHref.startsWith("http://") || rawHref.startsWith("https://");
 
           return (
             <a
               key={index}
-              href={href}
+              href={rawHref}
               target={isExternal ? "_blank" : undefined}
               rel={isExternal ? "noopener noreferrer" : undefined}
               className="text-primary font-semibold underline underline-offset-3 hover:text-primary/80 transition-colors"

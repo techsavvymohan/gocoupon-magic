@@ -199,6 +199,7 @@ export function buildCuelinksRedirectUrl(options: CuelinksLinkOptions): string {
       if (!parsed.searchParams.has("pub_id") && !parsed.searchParams.has("pub")) {
         parsed.searchParams.set("pub_id", publisherId);
       } else if (parsed.searchParams.get("pub_id") === "148920" || parsed.searchParams.get("pub") === "148920") {
+        parsed.searchParams.delete("pub");
         parsed.searchParams.set("pub_id", publisherId);
       }
       if (!parsed.searchParams.has("cid")) {
@@ -634,16 +635,18 @@ export function normalizeCuelinksToDealRecord(offer: CuelinksCouponOffer): DealR
 
   let expiresIn = "Limited Time";
   try {
-    const end = new Date(offer.endDate).getTime();
-    const diffDays = Math.ceil((end - Date.now()) / (1000 * 60 * 60 * 24));
-    if (diffDays <= 0) {
-      expiresIn = "Expired";
-    } else if (diffDays === 1) {
-      expiresIn = "1 day left";
-    } else if (diffDays > 1 && diffDays <= 60) {
-      expiresIn = `${diffDays} days left`;
-    } else {
-      expiresIn = "Active Offer";
+    const end = parseExpiryTimestamp(offer.endDate);
+    if (end !== null) {
+      const diffDays = Math.ceil((end - Date.now()) / (1000 * 60 * 60 * 24));
+      if (end < Date.now()) {
+        expiresIn = "Expired";
+      } else if (diffDays <= 1) {
+        expiresIn = "1 day left";
+      } else if (diffDays <= 60) {
+        expiresIn = `${diffDays} days left`;
+      } else {
+        expiresIn = "Active Offer";
+      }
     }
   } catch { }
 
@@ -1123,42 +1126,40 @@ export async function syncLiveCuelinksDeals(maxPages: number = 0): Promise<{
       return (b.usesCount || 0) - (a.usesCount || 0);
     });
 
-    if (accumulatedDeals.length > 0) {
-      liveDealsPool = accumulatedDeals;
-      setLiveDeals(accumulatedDeals);
+    liveDealsPool = accumulatedDeals;
+    setLiveDeals(accumulatedDeals);
 
-      const payload = {
-        updatedAt: new Date().toISOString(),
-        totalFetched: rawDeals.length,
-        activeCount: accumulatedDeals.length,
-        expiredCount,
-        deals: accumulatedDeals,
-      };
+    const payload = {
+      updatedAt: new Date().toISOString(),
+      totalFetched: rawDeals.length,
+      activeCount: accumulatedDeals.length,
+      expiredCount,
+      deals: accumulatedDeals,
+    };
 
-      lastSyncMetadata = {
-        lastSyncedAt: payload.updatedAt,
-        totalFetched: rawDeals.length,
-        activeCount: accumulatedDeals.length,
-        expiredCount,
-        nextSyncAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      };
+    lastSyncMetadata = {
+      lastSyncedAt: payload.updatedAt,
+      totalFetched: rawDeals.length,
+      activeCount: accumulatedDeals.length,
+      expiredCount,
+      nextSyncAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    };
 
-      // Persist atomically to src/data/live-deals.json and backup
-      try {
-        const srcPath = getProjectDataPath("src/data/live-deals.json");
-        atomicWriteDealsFile(srcPath, payload);
-        console.log(`✅ [Cuelinks 24/7 Syncer] Persisted ${accumulatedDeals.length} accumulated live deals to src/data/live-deals.json`);
+    // Persist atomically to src/data/live-deals.json and backup
+    try {
+      const srcPath = getProjectDataPath("src/data/live-deals.json");
+      atomicWriteDealsFile(srcPath, payload);
+      console.log(`✅ [Cuelinks 24/7 Syncer] Persisted ${accumulatedDeals.length} accumulated live deals to src/data/live-deals.json`);
 
-        const backupPath = getProjectDataPath("src/data/live-deals.backup.json");
-        atomicWriteDealsFile(backupPath, payload);
+      const backupPath = getProjectDataPath("src/data/live-deals.backup.json");
+      atomicWriteDealsFile(backupPath, payload);
 
-        const distPath = getProjectDataPath("dist/data/live-deals.json");
-        if (fs.existsSync(path.dirname(distPath))) {
-          atomicWriteDealsFile(distPath, payload);
-        }
-      } catch (saveErr: any) {
-        console.warn("[Cuelinks 24/7 Syncer] Could not persist to disk:", saveErr?.message);
+      const distPath = getProjectDataPath("dist/data/live-deals.json");
+      if (fs.existsSync(path.dirname(distPath))) {
+        atomicWriteDealsFile(distPath, payload);
       }
+    } catch (saveErr: any) {
+      console.warn("[Cuelinks 24/7 Syncer] Could not persist to disk:", saveErr?.message);
     }
 
     console.log(

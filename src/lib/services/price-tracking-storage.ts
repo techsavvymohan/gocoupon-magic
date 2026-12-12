@@ -11,10 +11,15 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "";
-const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || "";
-const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.VITE_UPSTASH_REDIS_REST_URL || "";
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.VITE_UPSTASH_REDIS_REST_TOKEN || "";
+const getEnv = (key: string): string =>
+  (typeof process !== "undefined" && process.env?.[key]) ||
+  (typeof import.meta !== "undefined" && (import.meta as any).env?.[key]) ||
+  "";
+
+const SUPABASE_URL = getEnv("SUPABASE_URL") || getEnv("VITE_SUPABASE_URL");
+const SUPABASE_KEY = getEnv("SUPABASE_ANON_KEY") || getEnv("VITE_SUPABASE_ANON_KEY");
+const UPSTASH_URL = getEnv("UPSTASH_REDIS_REST_URL") || getEnv("VITE_UPSTASH_REDIS_REST_URL");
+const UPSTASH_TOKEN = getEnv("UPSTASH_REDIS_REST_TOKEN") || getEnv("VITE_UPSTASH_REDIS_REST_TOKEN");
 
 let supabase: SupabaseClient | null = null;
 if (SUPABASE_URL && SUPABASE_KEY) {

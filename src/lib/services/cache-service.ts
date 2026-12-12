@@ -18,8 +18,8 @@ class CacheService {
   private memoryCache = new Map<string, CacheEntry<any>>();
   private readonly defaultTtlMs = 15 * 60 * 1000; // 15 minutes default
   private readonly maxMemoryEntries = 1000;
-  private upstashUrl = process.env.UPSTASH_REDIS_REST_URL || "";
-  private upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN || "";
+  private upstashUrl = typeof process !== "undefined" ? process.env?.UPSTASH_REDIS_REST_URL || "" : "";
+  private upstashToken = typeof process !== "undefined" ? process.env?.UPSTASH_REDIS_REST_TOKEN || "" : "";
 
   constructor() {
     // Periodic background cleanup of expired in-memory keys every 5 minutes

@@ -442,7 +442,7 @@ adminRouter.post("/login", async (req: Request, res: Response) => {
       ? verifyPassword(cleanPass, matchedUser.passwordHash)
       : (matchedUser as any).password
       ? safeCompareStrings(cleanPass, (matchedUser as any).password)
-      : safeCompareStrings(cleanPass, configuredPass));
+      : false);
 
   if (!isSuperadminMatch && !isUserPasswordMatch) {
     res.status(401).json({ success: false, error: "Invalid admin email or password." });
@@ -645,7 +645,7 @@ adminRouter.get("/stats", requireAdminAuth, async (req: Request, res: Response) 
     const validDeals = rawDeals.filter(isDealValid);
     const coupons = validDeals.filter((d: any) => d.code && d.code.trim().length > 0);
     const storesCount = STORES_DB.length;
-    const users = loadJson(USERS_FILE, defaultUsers);
+    const users = await adminUsersDb.getUsers();
 
     // Fetch real live click tracking analytics
     const clickStats = await clicksDb.getClickAnalytics().catch(() => ({

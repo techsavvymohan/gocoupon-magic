@@ -148,12 +148,12 @@ export default async function handler(req: any, res: any) {
     const rawLimit = parseInt(req.query.limit as string, 10);
     const limit = isNaN(rawLimit) ? 100 : rawLimit <= 0 ? 2000 : Math.min(rawLimit, 2000);
     const rawOffset = parseInt(req.query.offset as string, 10);
-    const offset = isNaN(rawOffset) ? 0 : rawOffset;
+    const offset = isNaN(rawOffset) ? 0 : Math.max(0, rawOffset);
 
     if (category && category !== "all") {
       deals = deals.filter((d) => {
         const dCat = (d.category || "").toLowerCase();
-        return dCat === category || dCat.includes(category) || category.includes(dCat);
+        return dCat !== "" && (dCat === category || dCat.includes(category) || category.includes(dCat));
       });
     }
 
@@ -161,7 +161,7 @@ export default async function handler(req: any, res: any) {
       const cleanStore = store.replace(/[^a-z0-9]/g, "");
       deals = deals.filter((d) => {
         const dStore = (d.storeName || d.storeSlug || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        return dStore.includes(cleanStore) || cleanStore.includes(dStore);
+        return dStore !== "" && (dStore.includes(cleanStore) || cleanStore.includes(dStore));
       });
     }
 

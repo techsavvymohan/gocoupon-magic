@@ -29,10 +29,15 @@ export interface BnplInstallmentResult {
   applyUrl: string;
 }
 
-const AMAZON_US_PARTNER_TAG = process.env.VITE_AMAZON_US_PARTNER_TAG || "";
-const IMPACT_AFFILIATE_ID = process.env.VITE_IMPACT_AFFILIATE_ID || "";
-const CJ_AFFILIATE_ID = process.env.VITE_CJ_AFFILIATE_ID || "";
-const EBAY_EPN_CAMP_ID = process.env.VITE_EBAY_EPN_CAMP_ID || "";
+const getEnv = (key: string): string =>
+  (typeof process !== "undefined" && process.env?.[key]) ||
+  (typeof import.meta !== "undefined" && (import.meta as any).env?.[key]) ||
+  "";
+
+const AMAZON_US_PARTNER_TAG = getEnv("VITE_AMAZON_US_PARTNER_TAG");
+const IMPACT_AFFILIATE_ID = getEnv("VITE_IMPACT_AFFILIATE_ID");
+const CJ_AFFILIATE_ID = getEnv("VITE_CJ_AFFILIATE_ID");
+const EBAY_EPN_CAMP_ID = getEnv("VITE_EBAY_EPN_CAMP_ID");
 
 /**
  * Wraps arbitrary international merchant search links with affiliate tracking.

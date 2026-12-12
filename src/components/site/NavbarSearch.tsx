@@ -68,6 +68,7 @@ export function NavbarSearch({
 
     const queryToUse = cleanApiQ.length >= 2 ? cleanApiQ : trimmed;
 
+    let cancelled = false;
     setIsSearchingApi(true);
     const timer = setTimeout(async () => {
       try {
@@ -104,15 +105,24 @@ export function NavbarSearch({
           } catch {}
         }
 
-        setApiDeals(deals.slice(0, 5));
+        if (!cancelled) {
+          setApiDeals(deals.slice(0, 5));
+        }
       } catch {
-        setApiDeals([]);
+        if (!cancelled) {
+          setApiDeals([]);
+        }
       } finally {
-        setIsSearchingApi(false);
+        if (!cancelled) {
+          setIsSearchingApi(false);
+        }
       }
     }, 120);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   // Combined matching stores and deals

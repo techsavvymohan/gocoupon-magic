@@ -16,10 +16,15 @@ import { wrapAffiliateTracking } from "./store-registry";
 import { isAccessoryTitle, filterPriceOutliers } from "./entity-matcher";
 import { extractCoreProductQuery } from "./query-engine.js";
 
-const SERPAPI_KEY = process.env.SERPAPI_API_KEY || process.env.SERPAPI_KEY || "";
+const getEnv = (key: string): string =>
+  (typeof process !== "undefined" && process.env?.[key]) ||
+  (typeof import.meta !== "undefined" && (import.meta as any).env?.[key]) ||
+  "";
 
-const AMAZON_PARTNER_TAG = process.env.VITE_AMAZON_IN_PARTNER_TAG || "gocoupon0e-21";
-const CUELINKS_PUBLISHER_ID = process.env.VITE_CUELINKS_PUB_ID || "272970";
+const SERPAPI_KEY = getEnv("SERPAPI_API_KEY") || getEnv("SERPAPI_KEY");
+
+const AMAZON_PARTNER_TAG = getEnv("VITE_AMAZON_IN_PARTNER_TAG") || "gocoupon0e-21";
+const CUELINKS_PUBLISHER_ID = getEnv("VITE_CUELINKS_PUB_ID") || "272970";
 const REQUEST_TIMEOUT_MS = 2000; // Fail fast → SerpAPI sandbox fallback activates sooner
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes persistent TTL
 

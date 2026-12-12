@@ -330,6 +330,7 @@ export async function handleDealRedirect(req: Request, res: Response) {
     "ali.click",
     "fas.st",
     "artfut.com",
+    "xpuvo.com",
   ]);
 
   // Generate authoritative Click ID and subID parameters before any network branch
@@ -428,6 +429,26 @@ export async function handleDealRedirect(req: Request, res: Response) {
 
   const matchedDirectSaaS = findDirectAffiliatePartner(rawUrl, slug || store);
 
+  const isAmazonIn = (() => {
+    if (isHostMatch(["amazon.in"])) return true;
+    try {
+      const h = new URL(cleanMerchant).hostname.toLowerCase();
+      return h === "amazon.in" || h.endsWith(".amazon.in");
+    } catch {
+      return false;
+    }
+  })();
+
+  const isAmazonUs = (() => {
+    if (isHostMatch(["amazon.com"])) return true;
+    try {
+      const h = new URL(cleanMerchant).hostname.toLowerCase();
+      return h === "amazon.com" || h.endsWith(".amazon.com");
+    } catch {
+      return false;
+    }
+  })();
+
   if (matchedEarnKaro) {
     targetUrl = matchedEarnKaro;
   } else if (matchedDirectSaaS) {
@@ -451,8 +472,12 @@ export async function handleDealRedirect(req: Request, res: Response) {
     }
   } else if (isEarnKaro || isImpact) {
     targetUrl = rawUrl;
-  } else if (rawUrl.includes("amazon.in") || cleanMerchant.includes("amazon.in")) {
-    const dest = smartMerchant.includes("amazon.in") ? smartMerchant : rawUrl;
+  } else if (isAmazonIn) {
+    let dest = rawUrl;
+    try {
+      const smartHost = new URL(smartMerchant).hostname.toLowerCase();
+      if (smartHost === "amazon.in" || smartHost.endsWith(".amazon.in")) dest = smartMerchant;
+    } catch { }
     const tag = process.env.VITE_AMAZON_IN_PARTNER_TAG || "gocoupon0e-21";
     try {
       const u = new URL(dest);
@@ -463,8 +488,12 @@ export async function handleDealRedirect(req: Request, res: Response) {
       const sep = dest.includes("?") ? "&" : "?";
       targetUrl = `${dest}${sep}tag=${tag}&ascsubtag=${encodeURIComponent(clickId)}`;
     }
-  } else if (rawUrl.includes("amazon.com") || cleanMerchant.includes("amazon.com")) {
-    const dest = smartMerchant.includes("amazon.com") ? smartMerchant : rawUrl;
+  } else if (isAmazonUs) {
+    let dest = rawUrl;
+    try {
+      const smartHost = new URL(smartMerchant).hostname.toLowerCase();
+      if (smartHost === "amazon.com" || smartHost.endsWith(".amazon.com")) dest = smartMerchant;
+    } catch { }
     const tag = process.env.VITE_AMAZON_US_PARTNER_TAG || "gocouponus-20";
     try {
       const u = new URL(dest);

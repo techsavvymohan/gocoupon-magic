@@ -157,6 +157,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [queryClient, broadcastLocalEvent]);
 
+  // Close BroadcastChannel on unmount
+  useEffect(() => {
+    return () => {
+      channel?.close();
+    };
+  }, [channel]);
+
   // 1. Listen for BroadcastChannel events from other open tabs
   useEffect(() => {
     if (!channel) return;

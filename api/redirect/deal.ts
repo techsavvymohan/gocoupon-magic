@@ -356,16 +356,27 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     }
   }
 
-  const isAdmitad =
-    rawUrl.includes("admitad.com") ||
-    rawUrl.includes("alitems.com") ||
-    rawUrl.includes("rzekl.com") ||
-    rawUrl.includes("tjzuh.com") ||
-    rawUrl.includes("bednari.com") ||
-    rawUrl.includes("kjuzv.com") ||
-    rawUrl.includes("hxbok.com") ||
-    rawUrl.includes("ntzgd.com") ||
-    rawUrl.includes("ali.click");
+  const isUrlHost = (urlStr: string, domains: string[]) => {
+    try {
+      const h = new URL(urlStr).hostname.toLowerCase();
+      return domains.some((d) => h === d || h.endsWith("." + d));
+    } catch {
+      return false;
+    }
+  };
+
+  const isAdmitad = isUrlHost(rawUrl, [
+    "admitad.com",
+    "alitems.com",
+    "rzekl.com",
+    "tjzuh.com",
+    "bednari.com",
+    "kjuzv.com",
+    "hxbok.com",
+    "ntzgd.com",
+    "ali.click",
+    "xpuvo.com",
+  ]);
 
   const isCj =
     rawUrl.includes("tkqlhce.com") ||
@@ -391,8 +402,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
   } else if (isCj) {
     const sep = rawUrl.includes("?") ? "&" : "?";
     targetUrl = `${rawUrl}${sep}sid=${encodeURIComponent(clickId)}`;
-  } else if (rawUrl.includes("amazon.in") || cleanMerchant.includes("amazon.in")) {
-    const dest = smartMerchant.includes("amazon.in") ? smartMerchant : rawUrl;
+  } else if (isUrlHost(rawUrl, ["amazon.in"]) || isUrlHost(cleanMerchant, ["amazon.in"])) {
+    const dest = isUrlHost(smartMerchant, ["amazon.in"]) ? smartMerchant : rawUrl;
     try {
       const u = new URL(dest);
       u.searchParams.set("tag", AMAZON_IN_TAG);
@@ -402,8 +413,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
       const sep = dest.includes("?") ? "&" : "?";
       targetUrl = `${dest}${sep}tag=${AMAZON_IN_TAG}&ascsubtag=${encodeURIComponent(clickId)}`;
     }
-  } else if (rawUrl.includes("amazon.com") || cleanMerchant.includes("amazon.com")) {
-    const dest = smartMerchant.includes("amazon.com") ? smartMerchant : rawUrl;
+  } else if (isUrlHost(rawUrl, ["amazon.com"]) || isUrlHost(cleanMerchant, ["amazon.com"])) {
+    const dest = isUrlHost(smartMerchant, ["amazon.com"]) ? smartMerchant : rawUrl;
     try {
       const u = new URL(dest);
       u.searchParams.set("tag", AMAZON_US_TAG);

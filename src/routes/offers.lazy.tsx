@@ -497,7 +497,7 @@ function OffersHubPage() {
 
       // 5. Filter by Product Deals (50%+ discount)
       if (activeSidebarTab === "product-deals") {
-        const dText = deal.discount.toLowerCase();
+        const dText = (deal.discount || "").toLowerCase();
         const hasHighDiscount =
           dText.includes("50%") ||
           dText.includes("60%") ||
@@ -528,8 +528,8 @@ function OffersHubPage() {
         const matchesSearch =
           title.includes(q) ||
           storeName.includes(q) ||
-          q.includes(storeName) ||
-          (cleanQ.length >= 2 && (storeName.includes(cleanQ) || cleanQ.includes(storeName) || title.includes(cleanQ))) ||
+          (storeName !== "" && q.includes(storeName)) ||
+          (cleanQ.length >= 2 && (storeName.includes(cleanQ) || (storeName !== "" && cleanQ.includes(storeName)) || title.includes(cleanQ))) ||
           storeSlug.includes(q) ||
           code.includes(q) ||
           discount.includes(q) ||

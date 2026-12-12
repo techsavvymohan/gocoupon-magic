@@ -8,6 +8,12 @@ export function CookieConsent() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    const handleOpenPreferences = () => setIsVisible(true);
+    window.addEventListener("open-cookie-preferences", handleOpenPreferences);
+    return () => window.removeEventListener("open-cookie-preferences", handleOpenPreferences);
+  }, []);
+
+  useEffect(() => {
     try {
       const saved = localStorage.getItem(CONSENT_STORAGE_KEY);
       if (!saved) {

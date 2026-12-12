@@ -14,7 +14,8 @@ import { searchSearXNG } from "./searxng-service";
 import { globalCache } from "./cache-service";
 import { REGISTERED_STORES, wrapAffiliateTracking } from "./store-registry";
 
-const SERPAPI_KEY = process.env.SERPAPI_API_KEY || process.env.SERPAPI_KEY || "";
+const SERPAPI_KEY =
+  (typeof process !== "undefined" && (process.env?.SERPAPI_API_KEY || process.env?.SERPAPI_KEY)) || "";
 
 const FETCH_TIMEOUT_MS = 3500;
 const URL_CACHE_TTL_MS = 15 * 60 * 1000;

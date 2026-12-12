@@ -56,7 +56,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
   if (category && category !== "all") {
     stores = stores.filter((s) => {
       const c = String(s.category || "").toLowerCase();
-      return c === category || c.includes(category) || category.includes(c);
+      return c !== "" && (c === category || c.includes(category) || category.includes(c));
     });
   }
 

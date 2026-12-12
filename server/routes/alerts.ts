@@ -109,15 +109,22 @@ alertsRouter.get("/check", async (req: Request, res: Response) => {
     const simulatedDrop = Math.round(alert.initialPrice * 0.92);
     const triggered = simulatedDrop <= alert.targetPrice;
 
-    if (triggered && alert.email) {
-      sendPriceDropEmail({
-        to: alert.email,
-        productTitle: alert.productTitle,
-        storeName: alert.store || "Online Store",
-        currentPrice: simulatedDrop,
-        targetPrice: alert.targetPrice,
-        productUrl: `https://gocoupon.io/compare?q=${encodeURIComponent(alert.productTitle)}`,
-      }).catch((err) => console.error("[Alerts Email Error]:", err));
+    if (triggered) {
+      if (alert.email) {
+        sendPriceDropEmail({
+          to: alert.email,
+          productTitle: alert.productTitle,
+          storeName: alert.store || "Online Store",
+          currentPrice: simulatedDrop,
+          targetPrice: alert.targetPrice,
+          productUrl: `https://gocoupon.io/compare?q=${encodeURIComponent(alert.productTitle)}`,
+        }).catch((err) => console.error("[Alerts Email Error]:", err));
+      }
+      alert.active = false;
+      memoryAlertRegistrations.set(alert.id, alert);
+      alertsDb.deactivateAlert(alert.id).catch((err) =>
+        console.warn("[Alerts DB Deactivate Warning]:", err?.message)
+      );
     }
 
     results.push({
