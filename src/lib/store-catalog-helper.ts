@@ -1,5 +1,6 @@
 import { STORES_DATA } from "@/data/storesData";
 import { REGISTERED_STORES } from "@/lib/services/store-registry";
+import { DIRECT_SAAS_PARTNERS } from "@/lib/server-data/direct-affiliates";
 import UNIFIED_STORES from "@/data/unified-stores.json";
 
 export interface StoreCatalogEntry {
@@ -154,6 +155,41 @@ export function getStoreCatalog(): Map<string, StoreCatalogEntry> {
         cashbackRate: u.cashbackRate || "Available",
         description: u.description || `Verified promo codes, discount vouchers, and shopping deals for ${u.name}.`,
         deals: u.deals || [],
+      });
+    }
+  }
+
+  // 4. Seed from DIRECT_SAAS_PARTNERS (verified direct & Admitad partner links)
+  for (const p of DIRECT_SAAS_PARTNERS) {
+    if (p.id === "dir-tagshop-alt") continue;
+    const slugKey = p.slug.endsWith("-coupons") ? p.slug : `${p.slug}-coupons`;
+    if (!catalog.has(slugKey)) {
+      catalog.set(slugKey, {
+        name: p.name,
+        slug: slugKey,
+        category: p.category || "General",
+        logo: "",
+        fallbackIcon: "🚀",
+        badge: "Verified Partner",
+        rating: 4.9,
+        couponsCount: 1,
+        maxDiscount: p.discount,
+        cashbackRate: "Partner Deal",
+        description: p.description,
+        deals: [
+          {
+            id: p.id,
+            title: p.title,
+            code: p.code || "",
+            discount: p.discount,
+            description: p.description,
+            minSpend: "No minimum order",
+            category: p.category,
+            expiry: "Active Today",
+            link: p.affiliateUrl,
+            affiliateLink: p.affiliateUrl,
+          },
+        ],
       });
     }
   }
