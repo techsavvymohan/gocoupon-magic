@@ -44,5 +44,28 @@
     "isActive": true,
     "createdAt": "2026-09-24T07:32:55.314Z",
     "updatedAt": "2026-09-24T07:32:55.314Z"
+  },
+  {
+    "id": "usr-bhuvan-mxq3xodx",
+    "name": "Bhuvan Kumar",
+    "email": "kumarbhuvan0514@gmail.com",
+    "passwordHash": "73175ddf8c089bb0b4f3213c6fd67b4d:210000:fc85f5bd92cf56a9f9df3e658009939baaffaec5fe348aa6548413de64706ce87b418ea93eb22b60fefe4d7ea740f9229121cd813f71fa630803df9308ca3d9e",
+    "role": "admin",
+    "permissions": [
+      "dashboard",
+      "offers",
+      "stores",
+      "categories",
+      "products",
+      "blogs",
+      "events",
+      "hero",
+      "sections",
+      "users",
+      "settings"
+    ],
+    "isActive": true,
+    "createdAt": "2026-12-16T12:29:17.877Z",
+    "updatedAt": "2026-12-16T12:29:17.877Z"
   }
 ]

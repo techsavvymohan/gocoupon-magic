@@ -575,6 +575,19 @@ export const DIRECT_SAAS_PARTNERS: DirectAffiliatePartner[] = [
     description: "Fast WordPress, Cloud & VPS hosting with free domain and 30-day money-back guarantee.",
     terms: "Valid on 12, 24, and 48-month Hostinger plans via GoCoupon partner referral link.",
   },
+  {
+    id: "dir-sharkninja-mx",
+    name: "SharkNinja Mexico",
+    slug: "sharkninja-mx",
+    domains: ["sharkninja.mx", "www.sharkninja.mx"],
+    affiliateUrl: "https://www.sharkninja.mx/?tagtag_uid=416515eae3b4c8efbb5cb59abc5610ee&admitad_uid=416515eae3b4c8efbb5cb59abc5610ee&utm_source=admitad&utm_medium=affiliate&utm_term=2608258",
+    referralParam: "admitad_uid=416515eae3b4c8efbb5cb59abc5610ee",
+    category: "Electronics",
+    discount: "Verified Partner Deals",
+    title: "SharkNinja Mexico — Blenders, Air Fryers, Vacuums & Home Appliances",
+    description: "Shop Shark vacuums and Ninja kitchen appliances directly via GoCoupon's verified Admitad partner link.",
+    terms: "Valid on SharkNinja Mexico orders via verified Admitad affiliate tracking link.",
+  },
 ];
 
 /**

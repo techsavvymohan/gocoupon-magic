@@ -10,6 +10,7 @@ import {
   resolveMerchantHomepageFallback,
   sanitizeRedirectTarget,
 } from "../../src/lib/shared/redirect-helpers.js";
+import { findDirectAffiliatePartner } from "../../src/lib/server-data/direct-affiliates.js";
 
 export interface VercelApiRequest extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;
@@ -170,6 +171,7 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
   let targetUrl = rawUrl;
 
   const matchedEarnKaro = matchEarnKaroDirectLink(normTarget);
+  const matchedDirectSaaS = findDirectAffiliatePartner(rawUrl, slug || store);
   const matchedAdmitad = matchAdmitadCampaignLink(normTarget);
 
   const isAdmitad = isUrlHost(rawUrl, ADMITAD_DOMAINS);
@@ -178,6 +180,8 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
 
   if (matchedEarnKaro) {
     targetUrl = matchedEarnKaro;
+  } else if (matchedDirectSaaS) {
+    targetUrl = rawUrl.includes(matchedDirectSaaS.referralParam) ? rawUrl : matchedDirectSaaS.affiliateUrl;
   } else if (isAdmitad || matchedAdmitad) {
     const base = isAdmitad ? rawUrl : matchedAdmitad!;
     const sep = base.includes("?") ? "&" : "?";

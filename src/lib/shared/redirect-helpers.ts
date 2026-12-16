@@ -130,6 +130,9 @@ export const KNOWN_MERCHANT_HOMEPAGES: Record<string, string> = {
   envato: "https://elements.envato.com",
   sephora: "https://sephora.nnnow.com",
   crocs: "https://www.crocs.in",
+  sharkninja: "https://www.sharkninja.mx",
+  "sharkninja-mx": "https://www.sharkninja.mx",
+  "sharkninja-mexico": "https://www.sharkninja.mx",
 };
 
 export const ADMITAD_DOMAINS = [
