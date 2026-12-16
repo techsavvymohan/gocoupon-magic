@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   ExternalLink,
   Flame,
-  Sparkles,
   Store,
   Copy,
   Check,
@@ -457,7 +456,6 @@ export function SeoLandingPage(props: SeoLandingPageProps) {
                       ) : (
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg border border-emerald-500/20">
-                            <Sparkles className="h-3 w-3 shrink-0" />
                             <span>No Code Needed</span>
                           </div>
                           <a
