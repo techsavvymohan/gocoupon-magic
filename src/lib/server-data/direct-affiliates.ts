@@ -10,6 +10,7 @@
 
 import type { DealRecord } from "./deals-db.js";
 import type { StoreRecord } from "./stores-db.js";
+import { resolveStoreLogo } from "../services/store-logo-resolver.js";
 
 export interface DirectAffiliatePartner {
   id: string;
@@ -633,7 +634,7 @@ export const DIRECT_AFFILIATE_STORES: StoreRecord[] = DIRECT_SAAS_PARTNERS.filte
   name: p.name,
   slug: p.slug,
   category: p.category,
-  logo: "",
+  logo: resolveStoreLogo(p.name, p.affiliateUrl, p.domains[0]),
   fallbackIcon: "🚀",
   badge: "Verified SaaS Partner",
   rating: 4.9,
@@ -657,6 +658,7 @@ export const DIRECT_AFFILIATE_DEALS: DealRecord[] = DIRECT_SAAS_PARTNERS.map((p,
   id: p.id,
   storeName: p.name,
   storeSlug: p.slug === "tagshop-ai-direct" ? "tagshop-ai" : p.slug,
+  storeLogo: resolveStoreLogo(p.name, p.affiliateUrl, p.domains[0]),
   category: p.category,
   title: p.title,
   code: p.code || "",

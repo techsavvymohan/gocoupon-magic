@@ -265,7 +265,11 @@ export const CLOUDINARY_STORE_LOGOS: Record<string, string> = {
   "adcreativeai": "https://res.cloudinary.com/pgzfcjir/image/upload/v1790745885/gocoupon/brands/brand_adcreative-ai.png",
   "adcreative": "https://res.cloudinary.com/pgzfcjir/image/upload/v1790745885/gocoupon/brands/brand_adcreative-ai.png",
   "browseai": "https://res.cloudinary.com/pgzfcjir/image/upload/v1790745890/gocoupon/brands/brand_browse-ai.png",
-  "hamaramall": "https://res.cloudinary.com/pgzfcjir/image/upload/v1790745769/gocoupon/brands/brand_hamara-mall.png"
+  "hamaramall": "https://res.cloudinary.com/pgzfcjir/image/upload/v1790745769/gocoupon/brands/brand_hamara-mall.png",
+  "sharkninja": "/Brand logos/sharkninja-mx.png",
+  "sharkninjamx": "/Brand logos/sharkninja-mx.png",
+  "sharkninja-mx": "/Brand logos/sharkninja-mx.png",
+  "sharkninjamexico": "/Brand logos/sharkninja-mx.png"
 };
 export const LOCAL_STORE_LOGOS: Record<string, string> = CLOUDINARY_STORE_LOGOS;
 
@@ -293,7 +297,7 @@ export function extractMerchantDomain(
           return host;
         }
       }
-    } catch {}
+    } catch { }
   }
 
   const clean = (storeName || "").toLowerCase().replace(/[^a-z0-9]/g, "");

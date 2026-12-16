@@ -8049,5 +8049,14 @@
     "height": 200,
     "format": "png",
     "updatedAt": "2026-10-22T13:14:07.347Z"
+  },
+  {
+    "slug": "sharkninja-mx",
+    "name": "SharkNinja Mexico",
+    "domain": "sharkninja.mx",
+    "logoUrl": "/Brand logos/sharkninja-mx.png",
+    "source": "local",
+    "affiliateSource": "admitad",
+    "updatedAt": "2026-12-16T13:06:59.603Z"
   }
 ]

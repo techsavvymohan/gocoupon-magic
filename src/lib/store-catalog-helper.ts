@@ -1,6 +1,7 @@
 import { STORES_DATA } from "@/data/storesData";
 import { REGISTERED_STORES } from "@/lib/services/store-registry";
 import { DIRECT_SAAS_PARTNERS } from "@/lib/server-data/direct-affiliates";
+import { resolveStoreLogo } from "@/lib/services/store-logo-resolver";
 import UNIFIED_STORES from "@/data/unified-stores.json";
 
 export interface StoreCatalogEntry {
@@ -168,7 +169,7 @@ export function getStoreCatalog(): Map<string, StoreCatalogEntry> {
         name: p.name,
         slug: slugKey,
         category: p.category || "General",
-        logo: "",
+        logo: resolveStoreLogo(p.name, p.affiliateUrl, p.domains[0]),
         fallbackIcon: "🚀",
         badge: "Verified Partner",
         rating: 4.9,
