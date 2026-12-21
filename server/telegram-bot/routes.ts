@@ -7,6 +7,7 @@ import { Router, type Request, type Response } from "express";
 import { requireAdminAuth } from "../routes/admin.js";
 import { getTelegramConfig } from "./config.js";
 import {
+  cleanupExpiredTelegramPosts,
   postNextTopDeal,
   sendTelegramMessage,
 } from "./bot.js";
@@ -116,6 +117,22 @@ telegramRouter.post("/post", requireAdminAuth, async (req: Request, res: Respons
     res.status(500).json({
       success: false,
       error: err.message,
+    });
+  }
+});
+
+/**
+ * POST /api/telegram/cleanup
+ * Deletes any expired deal messages from the Telegram channel.
+ */
+telegramRouter.post("/cleanup", requireAdminAuth, async (_req: Request, res: Response) => {
+  try {
+    const result = await cleanupExpiredTelegramPosts();
+    res.json({ success: true, ...result });
+  } catch (err: unknown) {
+    res.status(500).json({
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 });

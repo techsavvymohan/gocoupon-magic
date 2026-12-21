@@ -6,50 +6,90 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getTelegramConfig } from "./config.js";
-import { getLiveDealsPool } from "../services/providers/cuelinks-client.js";
+import { getLiveDealsPool, isDealValid } from "../services/providers/cuelinks-client.js";
+import { parseExpiryTimestamp } from "../../src/lib/shared/deal-filter-helpers.js";
 import type { DealRecord } from "../../src/lib/server-data/deals-db.js";
 import { DIRECT_AFFILIATE_DEALS } from "../../src/lib/server-data/direct-affiliates.js";
 
 const DATA_DIR = path.resolve(process.cwd(), "server", "data");
 const POSTS_FILE = path.join(DATA_DIR, "telegram-posts.json");
 
-// In-memory set for 24-hour de-duplication
-const recentPostsSet = new Set<string>();
+export interface PostedTelegramRecord {
+  dealId: string;
+  dedupKey?: string;
+  title: string;
+  storeName?: string;
+  code?: string;
+  endDate?: string;
+  chatId?: string;
+  messageId?: number;
+  timestamp: number;
+  deleted?: boolean;
+}
 
-// Hydrate posted deals from disk cache on boot
+function getDealDedupKey(deal: { storeName?: string; code?: string; title?: string }): string {
+  const store = (deal.storeName || "").toLowerCase().trim();
+  const code = (deal.code || "").toUpperCase().trim();
+  const title = (deal.title || "").toLowerCase().slice(0, 40).replace(/[^a-z0-9]/g, "");
+  return `${store}_${code}_${title}`;
+}
+
+// Permanent in-memory sets & history so posted coupons are never repeated
+const postedDealIds = new Set<string>();
+const postedDedupKeys = new Set<string>();
+let postedHistory: PostedTelegramRecord[] = [];
+
+// Hydrate all previously posted deals from disk on boot (no 24h expiry!)
 try {
   if (fs.existsSync(POSTS_FILE)) {
     const raw = JSON.parse(fs.readFileSync(POSTS_FILE, "utf-8"));
-    const now = Date.now();
-    const valid = Array.isArray(raw)
-      ? raw.filter((item: any) => now - item.timestamp < 24 * 60 * 60 * 1000)
-      : [];
-    valid.forEach((item: any) => recentPostsSet.add(item.dealId));
+    if (Array.isArray(raw)) {
+      postedHistory = raw.filter((item): item is PostedTelegramRecord => Boolean(item && item.dealId));
+      for (const item of postedHistory) {
+        postedDealIds.add(String(item.dealId));
+        if (item.dedupKey) {
+          postedDedupKeys.add(item.dedupKey);
+        } else if (item.title) {
+          postedDedupKeys.add(getDealDedupKey(item));
+        }
+      }
+    }
   }
-} catch (err: any) {
-  console.warn("[TelegramBot] Error hydrating posted deals:", err.message);
+} catch (err: unknown) {
+  console.warn("[TelegramBot] Error hydrating posted deals:", err instanceof Error ? err.message : String(err));
 }
 
-function persistRecentPost(dealId: string, title: string) {
-  recentPostsSet.add(dealId);
+function savePostedHistory() {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    let list: Array<{ dealId: string; title: string; timestamp: number }> = [];
-    if (fs.existsSync(POSTS_FILE)) {
-      try {
-        list = JSON.parse(fs.readFileSync(POSTS_FILE, "utf-8"));
-      } catch {}
-    }
-    const now = Date.now();
-    list = list.filter((item) => now - item.timestamp < 24 * 60 * 60 * 1000);
-    list.unshift({ dealId, title, timestamp: now });
-    if (list.length > 500) list.length = 500;
-    fs.writeFileSync(POSTS_FILE, JSON.stringify(list, null, 2), "utf-8");
-  } catch (err: any) {
-    console.warn("[TelegramBot] Error saving post to disk:", err.message);
+    fs.writeFileSync(POSTS_FILE, JSON.stringify(postedHistory, null, 2), "utf-8");
+  } catch (err: unknown) {
+    console.warn("[TelegramBot] Error saving post to disk:", err instanceof Error ? err.message : String(err));
   }
+}
+
+function persistPostedDeal(deal: DealRecord, chatId: string, messageId?: number) {
+  const dealId = String(deal.id);
+  const dedupKey = getDealDedupKey(deal);
+  postedDealIds.add(dealId);
+  postedDedupKeys.add(dedupKey);
+
+  postedHistory.unshift({
+    dealId,
+    dedupKey,
+    title: deal.title,
+    storeName: deal.storeName,
+    code: deal.code || undefined,
+    endDate: deal.endDate || undefined,
+    chatId,
+    messageId,
+    timestamp: Date.now(),
+    deleted: false,
+  });
+
+  savePostedHistory();
 }
 
 /**
@@ -213,31 +253,28 @@ export async function postNextTopDeal(specificDealId?: string): Promise<{
   }
 
   const livePool = getLiveDealsPool();
-  const seenIds = new Set(livePool.map((d) => String(d.id)));
-  const allDeals = [...DIRECT_AFFILIATE_DEALS.filter((d) => !seenIds.has(String(d.id))), ...livePool];
-  if (!allDeals || allDeals.length === 0) {
-    return { success: false, error: "No live deals available to post." };
-  }
 
   let dealToPost: DealRecord | undefined;
 
   if (specificDealId) {
+    const seenIds = new Set(livePool.map((d) => String(d.id)));
+    const allDeals = [...DIRECT_AFFILIATE_DEALS.filter((d) => !seenIds.has(String(d.id))), ...livePool];
     dealToPost = allDeals.find((d) => String(d.id) === String(specificDealId));
   } else {
-    // Score & select best unposted deal
-    const candidates = allDeals.filter((d) => {
-      // Must not be expired
-      if (d.status === "expired") return false;
-      // Must not have been posted recently
-      if (recentPostsSet.has(String(d.id))) return false;
-      // Prefer deals with codes or clear discounts
+    // Only post NEW valid deals from the live API pool that have never been posted before
+    const candidates = livePool.filter((d) => {
+      if (!isDealValid(d)) return false;
+      const dealId = String(d.id);
+      if (postedDealIds.has(dealId)) return false;
+      if (postedDedupKeys.has(getDealDedupKey(d))) return false;
       return Boolean(d.discount || d.code);
     });
 
     if (candidates.length === 0) {
-      // If all candidate deals were posted in the last 24 hours, clear memory and restart pool
-      recentPostsSet.clear();
-      candidates.push(...allDeals.filter((d) => d.status !== "expired"));
+      return {
+        success: false,
+        error: "No new unposted API coupons available right now.",
+      };
     }
 
     // Sort by priority: featured deals first, then verified, then highest usesCount
@@ -270,8 +307,9 @@ export async function postNextTopDeal(specificDealId?: string): Promise<{
   });
 
   if (result.success) {
-    persistRecentPost(String(dealToPost.id), dealToPost.title);
-    console.log(`📢 [TelegramBot] Successfully posted deal to ${channelId}: "${dealToPost.title}"`);
+    const formattedChatId = channelId.startsWith("@") || channelId.startsWith("-") ? channelId : `@${channelId}`;
+    persistPostedDeal(dealToPost, formattedChatId, result.messageId);
+    console.log(`📢 [TelegramBot] Successfully posted new deal to ${channelId}: "${dealToPost.title}" (msgId: ${result.messageId})`);
     return {
       success: true,
       deal: dealToPost,
@@ -284,4 +322,97 @@ export async function postNextTopDeal(specificDealId?: string): Promise<{
       error: result.error,
     };
   }
+}
+
+/**
+ * Deletes a message from a Telegram chat/channel.
+ */
+export async function deleteTelegramMessage(
+  chatId: string,
+  messageId: number
+): Promise<{ success: boolean; notFound?: boolean; error?: string }> {
+  const { token } = getTelegramConfig();
+  if (!token) return { success: false, error: "TELEGRAM_BOT_TOKEN is missing." };
+
+  const normalizedChat = chatId.startsWith("@") || chatId.startsWith("-") ? chatId : `@${chatId}`;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/deleteMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: normalizedChat,
+        message_id: messageId,
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; description?: string };
+    if (data?.ok) {
+      return { success: true };
+    }
+    const desc = (data?.description || "").toLowerCase();
+    if (desc.includes("message to delete not found") || desc.includes("message can't be deleted")) {
+      return { success: false, notFound: true, error: data?.description };
+    }
+    return { success: false, error: data?.description || "Failed deleting message." };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Checks all previously posted Telegram messages and deletes any whose deal has expired.
+ * Retains deal IDs in telegram-posts.json so expired/deleted deals are never re-posted.
+ */
+export async function cleanupExpiredTelegramPosts(): Promise<{
+  checked: number;
+  deleted: number;
+}> {
+  const { channelId, isConfigured } = getTelegramConfig();
+  if (!isConfigured) return { checked: 0, deleted: 0 };
+
+  const livePool = getLiveDealsPool();
+  const liveMap = new Map(livePool.map((d) => [String(d.id), d]));
+  const now = Date.now();
+
+  let checked = 0;
+  let deletedCount = 0;
+  let historyModified = false;
+
+  for (const record of postedHistory) {
+    if (record.deleted || !record.messageId) continue;
+    checked++;
+
+    const endMs = parseExpiryTimestamp(record.endDate);
+    const liveDeal = liveMap.get(String(record.dealId));
+
+    let isExpired = false;
+    if (endMs !== null && endMs < now) {
+      isExpired = true;
+    } else if (liveDeal && !isDealValid(liveDeal)) {
+      isExpired = true;
+    } else if (livePool.length > 0 && !liveDeal) {
+      // Deal was pruned from the live pool
+      isExpired = true;
+    }
+
+    if (!isExpired) continue;
+
+    const targetChat = record.chatId || channelId;
+    const res = await deleteTelegramMessage(targetChat, record.messageId);
+    if (res.success || res.notFound) {
+      record.deleted = true;
+      historyModified = true;
+      if (res.success) {
+        deletedCount++;
+        console.log(`🗑️ [TelegramBot] Deleted expired deal from Telegram (msgId: ${record.messageId}): "${record.title}"`);
+      }
+    } else {
+      console.warn(`[TelegramBot] Could not delete expired message ${record.messageId}: ${res.error}`);
+    }
+  }
+
+  if (historyModified) {
+    savePostedHistory();
+  }
+
+  return { checked, deleted: deletedCount };
 }

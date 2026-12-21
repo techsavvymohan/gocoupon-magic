@@ -147,17 +147,19 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
     }
   }, 10000);
 
-  // Telegram Automated Deal Broadcast
+  // Telegram Automated Deal Broadcast & Expired Message Cleanup
   setTimeout(async () => {
     try {
-      const { getTelegramConfig, postNextTopDeal } = await import("../telegram-bot/index.js");
+      const { getTelegramConfig, postNextTopDeal, cleanupExpiredTelegramPosts } = await import("../telegram-bot/index.js");
       const tgConfig = getTelegramConfig();
       if (tgConfig.isConfigured && tgConfig.autoPostEnabled) {
         console.log(`📢 [TelegramBot] Automated deal broadcaster active (channel: ${tgConfig.channelId}, interval: ${tgConfig.intervalMinutes}m)`);
-        setTimeout(() => {
+        setTimeout(async () => {
+          await cleanupExpiredTelegramPosts().catch((e) => console.warn("[TelegramBot] Initial cleanup error:", e.message));
           postNextTopDeal().catch((e) => console.warn("[TelegramBot] Initial post error:", e.message));
         }, 30000);
-        telegramInterval = setInterval(() => {
+        telegramInterval = setInterval(async () => {
+          await cleanupExpiredTelegramPosts().catch((e) => console.warn("[TelegramBot] Periodic cleanup error:", e.message));
           postNextTopDeal().catch((e) => console.warn("[TelegramBot] Periodic post error:", e.message));
         }, tgConfig.intervalMinutes * 60 * 1000);
         if (telegramInterval.unref) telegramInterval.unref();
@@ -186,6 +188,10 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
             console.warn("⚠️ [Worker] Supabase deals sync error:", e?.message)
           );
         }
+        const { cleanupExpiredTelegramPosts } = await import("../telegram-bot/index.js");
+        await cleanupExpiredTelegramPosts().catch((e) =>
+          console.warn("⚠️ [TelegramBot] Post-sync cleanup error:", e?.message)
+        );
       }
 
       // 2. Supabase Keep-Alive Heartbeat: ensures Supabase Free Tier never auto-pauses due to 7-day inactivity
