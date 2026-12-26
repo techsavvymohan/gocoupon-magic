@@ -186,7 +186,12 @@ export async function handleDealRedirect(req: Request, res: Response) {
     const baseGotolink = isAdmitad ? rawUrl : matchedAdmitadCampaign!;
     const sep = baseGotolink.includes("?") ? "&" : "?";
     const dest = smartMerchant || cleanMerchant;
-    const ulpParam = dest && !baseGotolink.includes("ulp=") ? `&ulp=${encodeURIComponent(dest)}` : "";
+    const isDestAffiliate =
+      !dest ||
+      isUrlHost(dest, ADMITAD_DOMAINS) ||
+      isUrlHost(dest, CJ_DOMAINS) ||
+      isUrlHost(dest, CUELINKS_DOMAINS);
+    const ulpParam = !isDestAffiliate && !baseGotolink.includes("ulp=") ? `&ulp=${encodeURIComponent(dest)}` : "";
     if (!baseGotolink.includes("subid=")) {
       targetUrl = `${baseGotolink}${sep}subid=${encodeURIComponent(clickId)}&subid1=${encodeURIComponent(subid1)}&subid2=${encodeURIComponent(subid2)}&subid3=${encodeURIComponent(subid3)}&subid4=${encodeURIComponent(subid5)}${ulpParam}`;
     } else {

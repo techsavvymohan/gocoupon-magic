@@ -188,7 +188,7 @@ export function detectDevice(ua: string): "mobile" | "tablet" | "desktop" {
 
 export function isBotUserAgent(ua: string): boolean {
   if (!ua || ua.trim().length < 10) return true;
-  return /(googlebot|bingbot|yandex|baiduspider|duckduckbot|slurp|bytespider|gptbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai|ccbot|cohere-ai|applebot|meta-externalagent|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|pinterestbot|headlesschrome|puppeteer|playwright|selenium|phantomjs|python-requests|aiohttp|httpx|go-http-client|scrapy|wget)/i.test(
+  return /(googlebot|bingbot|bingpreview|yandex|baiduspider|duckduckbot|slurp|bytespider|gptbot|chatgpt-user|perplexitybot|claudebot|anthropic-ai|ccbot|cohere-ai|applebot|meta-externalagent|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot|slackbot|pinterestbot|headlesschrome|puppeteer|playwright|selenium|phantomjs|python-requests|aiohttp|httpx|go-http-client|scrapy|wget|curl\/|axios\/|node-fetch|undici|linkchecker|uptimerobot)/i.test(
     ua
   );
 }

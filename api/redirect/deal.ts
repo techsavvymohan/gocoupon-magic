@@ -4,6 +4,7 @@ import {
   CJ_DOMAINS,
   CUELINKS_DOMAINS,
   extractMerchantDestination,
+  isBotUserAgent,
   isUrlHost,
   matchAdmitadCampaignLink,
   matchEarnKaroDirectLink,
@@ -115,6 +116,16 @@ function buildSmartDeepLink(merchantUrl: string, storeOrSlug = "", dealTitle = "
 }
 
 export default async function handler(req: VercelApiRequest, res: VercelApiResponse): Promise<void> {
+  const incomingUa = String(req.headers["user-agent"] || "");
+  if (isBotUserAgent(incomingUa)) {
+    res.writeHead(403, {
+      "X-Robots-Tag": "noindex, nofollow, noarchive",
+      "Cache-Control": "no-store",
+    });
+    res.end("Automated crawlers are not permitted on outbound affiliate redirects.");
+    return;
+  }
+
   const query = req.query || (req.url ? Object.fromEntries(new URL(req.url, "http://localhost").searchParams.entries()) : {});
   let rawUrl = String(query.url || query.target || query.link || query.to || query.dest || "").trim();
   const dealId = String(query.dealId || query.id || "unknown").trim();
@@ -186,7 +197,12 @@ export default async function handler(req: VercelApiRequest, res: VercelApiRespo
     const base = isAdmitad ? rawUrl : matchedAdmitad!;
     const sep = base.includes("?") ? "&" : "?";
     const dest = smartMerchant || cleanMerchant;
-    const ulpParam = dest && !base.includes("ulp=") ? `&ulp=${encodeURIComponent(dest)}` : "";
+    const isDestAffiliate =
+      !dest ||
+      isUrlHost(dest, ADMITAD_DOMAINS) ||
+      isUrlHost(dest, CJ_DOMAINS) ||
+      isUrlHost(dest, CUELINKS_DOMAINS);
+    const ulpParam = !isDestAffiliate && !base.includes("ulp=") ? `&ulp=${encodeURIComponent(dest)}` : "";
     targetUrl = `${base}${sep}subid=${encodeURIComponent(clickId)}&subid1=${encodeURIComponent(subid1)}&subid2=${encodeURIComponent(subid2)}&subid3=${encodeURIComponent(subid3)}${ulpParam}`;
   } else if (isCj) {
     const sep = rawUrl.includes("?") ? "&" : "?";
