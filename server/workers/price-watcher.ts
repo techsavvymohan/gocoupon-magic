@@ -108,42 +108,52 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
     }
   }, 500); // Run FIRST, 500ms after boot
 
-  // Initial Cuelinks sync 2s after boot
-  setTimeout(async () => {
-    try {
-      const config = getCuelinksConfig();
-      if (config.isConfigured) {
-        console.log("🔥 [Worker] Bootstrapping 24/7 Cuelinks live deals sync (API v3)...");
-        await Promise.allSettled([
-          syncLiveCuelinksDeals(0),
-          fetchCuelinksCampaigns({ limit: 50 }),
-        ]);
-        const liveDeals = getLiveDealsPool();
-        if (liveDeals.length > 0) {
-          const upserted = await dealsDb.upsertDeals(liveDeals);
-          console.log(`⚡ [Worker] Synced ${upserted} live deals to Supabase PostgreSQL.`);
-        }
-        console.log("✅ [Worker] Cuelinks 24/7 live sync initialized successfully.");
-      }
-    } catch (err: unknown) {
-      console.warn("⚠️ [Worker] Initial Cuelinks 24/7 sync failed:", err instanceof Error ? err.message : String(err));
-    }
-  }, 2000);
-
-  // Initial Admitad & Cuelinks transactions sync 10s after boot (staggered to avoid burst)
+  // Initial Admitad & CJ high-payout sync 2s after boot (Cuelinks ingestion opt-in only)
   setTimeout(async () => {
     try {
       const admitadConfig = getAdmitadConfig();
       if (admitadConfig.isConfigured) {
-        console.log("🌍 [Worker] Bootstrapping Admitad international deals sync...");
+        console.log("🌍 [Worker] Bootstrapping Admitad international & high-payout deals sync...");
         const result = await syncAdmitadDeals();
         console.log(`✅ [Worker] Admitad boot sync done: ${result.synced} deals merged.`);
       }
 
-      // Sync recent Cuelinks conversions
+      const cjConfig = getCjConfig();
+      if (cjConfig.isConfigured) {
+        console.log("🌐 [Worker] Bootstrapping CJ Affiliate high-payout deals sync...");
+        const cjResult = await syncCjDeals();
+        console.log(`✅ [Worker] CJ boot sync done: ${cjResult.synced} deals merged.`);
+      }
+
+      if (process.env.ENABLE_CUELINKS_INGESTION === "true") {
+        const config = getCuelinksConfig();
+        if (config.isConfigured) {
+          console.log("🔥 [Worker] Bootstrapping Cuelinks live deals sync (opt-in enabled)...");
+          await Promise.allSettled([
+            syncLiveCuelinksDeals(0),
+            fetchCuelinksCampaigns({ limit: 50 }),
+          ]);
+        }
+      } else {
+        console.log("ℹ️ [Worker] Cuelinks deal ingestion paused (focusing on Admitad, CJ & Direct International partners).");
+      }
+
+      const liveDeals = getLiveDealsPool();
+      if (liveDeals.length > 0) {
+        const upserted = await dealsDb.upsertDeals(liveDeals);
+        console.log(`⚡ [Worker] Synced ${upserted} live deals to Supabase PostgreSQL.`);
+      }
+    } catch (err: unknown) {
+      console.warn("⚠️ [Worker] Initial affiliate sync failed:", err instanceof Error ? err.message : String(err));
+    }
+  }, 2000);
+
+  // Sync recent Cuelinks transactions (for legacy reconciliation) 10s after boot
+  setTimeout(async () => {
+    try {
       syncCuelinksTransactions().catch((e) => console.warn("⚠️ [Worker] Boot Cuelinks transaction sync notice:", e.message));
     } catch (err: unknown) {
-      console.warn("⚠️ [Worker] Initial Admitad sync failed:", err instanceof Error ? err.message : String(err));
+      console.warn("⚠️ [Worker] Transaction sync notice:", err instanceof Error ? err.message : String(err));
     }
   }, 10000);
 
@@ -175,38 +185,50 @@ export function startBackgroundWorkers(intervalMs: number = 15 * 60 * 1000) {
     // 0. Auto-prune expired deals and coupons from Supabase & live pool
     pruneExpiredCoupons().catch((e: unknown) => console.warn("[Worker] Expired pruner notice:", e instanceof Error ? e.message : String(e)));
     try {
-      // 1. 24/7 Continuous Cuelinks API v3 Sync: prune expired & ingest live deals
-      const config = getCuelinksConfig();
-      if (config.isConfigured) {
-        await Promise.allSettled([
-          syncLiveCuelinksDeals(0),
-          fetchCuelinksCampaigns({ limit: 40 }),
-        ]);
-        const liveDeals = getLiveDealsPool();
-        if (liveDeals.length > 0) {
-          await dealsDb.upsertDeals(liveDeals).catch((e) =>
-            console.warn("⚠️ [Worker] Supabase deals sync error:", e?.message)
-          );
-        }
-        const { cleanupExpiredTelegramPosts } = await import("../telegram-bot/index.js");
-        await cleanupExpiredTelegramPosts().catch((e) =>
-          console.warn("⚠️ [TelegramBot] Post-sync cleanup error:", e?.message)
+      // 1. Primary 24/7 Sync: Admitad International & CJ Affiliate high-payout deals
+      const admitadConfig = getAdmitadConfig();
+      if (admitadConfig.isConfigured) {
+        await syncAdmitadDeals().catch((e: Error) =>
+          console.warn("⚠️ [Worker] Admitad sync error:", e.message)
         );
       }
+
+      const cjConfig = getCjConfig();
+      if (cjConfig.isConfigured && admitadTickCount % 2 === 0) {
+        await syncCjDeals().catch((e: Error) =>
+          console.warn("⚠️ [Worker] CJ sync error:", e.message)
+        );
+      }
+
+      // Cuelinks ingestion is opt-in only (ENABLE_CUELINKS_INGESTION=true)
+      if (process.env.ENABLE_CUELINKS_INGESTION === "true") {
+        const config = getCuelinksConfig();
+        if (config.isConfigured) {
+          await Promise.allSettled([
+            syncLiveCuelinksDeals(0),
+            fetchCuelinksCampaigns({ limit: 40 }),
+          ]);
+        }
+      }
+
+      const liveDeals = getLiveDealsPool();
+      if (liveDeals.length > 0) {
+        await dealsDb.upsertDeals(liveDeals).catch((e) =>
+          console.warn("⚠️ [Worker] Supabase deals sync error:", e?.message)
+        );
+      }
+      const { cleanupExpiredTelegramPosts } = await import("../telegram-bot/index.js");
+      await cleanupExpiredTelegramPosts().catch((e) =>
+        console.warn("⚠️ [TelegramBot] Post-sync cleanup error:", e?.message)
+      );
 
       // 2. Supabase Keep-Alive Heartbeat: ensures Supabase Free Tier never auto-pauses due to 7-day inactivity
       await queryPg("SELECT 1").catch((e) =>
         console.warn("⚠️ [Worker] Supabase keep-alive ping notice:", e?.message)
       );
 
-      // 3. Hourly sync: Admitad deals & Cuelinks transactions reconciliation (every 4th tick = 60 min)
+      // 3. Hourly Cuelinks transactions reconciliation (every 4th tick = 60 min)
       if (admitadTickCount % 4 === 0) {
-        const admitadConfig = getAdmitadConfig();
-        if (admitadConfig.isConfigured) {
-          syncAdmitadDeals().catch((e: Error) =>
-            console.warn("⚠️ [Worker] Admitad sync error:", e.message)
-          );
-        }
         syncCuelinksTransactions().catch((e: Error) =>
           console.warn("⚠️ [Worker] Cuelinks transactions sync error:", e.message)
         );

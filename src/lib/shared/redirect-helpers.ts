@@ -29,6 +29,12 @@ export const ADMITAD_DIRECT_CAMPAIGNS: Record<string, string> = {
   wondershare: "https://kjuzv.com/g/8u3trxihmw9fa8ccb538ef655e4ac9/",
   "hello-molly": "https://ntzgd.com/g/v4mbsetakj9fa8ccb5385fd6c9cc83/",
   hellomolly: "https://ntzgd.com/g/v4mbsetakj9fa8ccb5385fd6c9cc83/",
+  lenovo: "https://tjzuh.com/g/ea3sq3dsml9fa8ccb538e452830f0f/",
+  "lenovo-india": "https://tjzuh.com/g/ea3sq3dsml9fa8ccb538e452830f0f/",
+  casetify: "https://bywiola.com/g/tv8h1uy8ni9fa8ccb5382f7a77e67e/",
+  answear: "https://hxbok.com/g/h29o15jdr69fa8ccb538a76d99edd2/",
+  "answear-ua": "https://hxbok.com/g/h29o15jdr69fa8ccb538a76d99edd2/",
+  "adidas-id": "https://rzekl.com/g/8zqenae8589fa8ccb5382d166b81fd/",
 };
 
 export const KNOWN_MERCHANT_HOMEPAGES: Record<string, string> = {
@@ -133,6 +139,8 @@ export const KNOWN_MERCHANT_HOMEPAGES: Record<string, string> = {
   sharkninja: "https://www.sharkninja.mx",
   "sharkninja-mx": "https://www.sharkninja.mx",
   "sharkninja-mexico": "https://www.sharkninja.mx",
+  casetify: "https://www.casetify.com",
+  answear: "https://answear.ua",
 };
 
 export const ADMITAD_DOMAINS = [
@@ -151,6 +159,7 @@ export const ADMITAD_DOMAINS = [
   "fas.st",
   "artfut.com",
   "xpuvo.com",
+  "bywiola.com",
 ];
 
 export const CJ_DOMAINS = [

@@ -261,9 +261,11 @@ export async function postNextTopDeal(specificDealId?: string): Promise<{
     const allDeals = [...DIRECT_AFFILIATE_DEALS.filter((d) => !seenIds.has(String(d.id))), ...livePool];
     dealToPost = allDeals.find((d) => String(d.id) === String(specificDealId));
   } else {
-    // Only post NEW valid deals from the live API pool that have never been posted before
+    // Only post NEW valid deals from the live API pool (Admitad/CJ/Admin/International), skipping Cuelinks unless opted in
+    const allowCuelinks = process.env.ENABLE_CUELINKS_TELEGRAM === "true";
     const candidates = livePool.filter((d) => {
       if (!isDealValid(d)) return false;
+      if (!allowCuelinks && d.source === "cuelinks") return false;
       const dealId = String(d.id);
       if (postedDealIds.has(dealId)) return false;
       if (postedDedupKeys.has(getDealDedupKey(d))) return false;
@@ -273,12 +275,16 @@ export async function postNextTopDeal(specificDealId?: string): Promise<{
     if (candidates.length === 0) {
       return {
         success: false,
-        error: "No new unposted API coupons available right now.",
+        error: "No new unposted Admitad/CJ/International API coupons available right now.",
       };
     }
 
-    // Sort by priority: featured deals first, then verified, then highest usesCount
+    // Sort by priority: Admitad/CJ/Admin first, then featured, verified, and highest usesCount
+    const sourceRank = (src?: string) =>
+      src === "admitad" ? 0 : src === "cj" ? 1 : src === "admin" ? 2 : 3;
     candidates.sort((a, b) => {
+      const rankDiff = sourceRank(a.source) - sourceRank(b.source);
+      if (rankDiff !== 0) return rankDiff;
       if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
       if (a.verified !== b.verified) return a.verified ? -1 : 1;
       return (b.usesCount || 0) - (a.usesCount || 0);
