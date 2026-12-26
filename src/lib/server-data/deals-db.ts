@@ -15,6 +15,8 @@
  *   return data;
  */
 
+import { matchesCountryFilter } from "../shared/deal-filter-helpers.js";
+
 export type DealBadge = "Verified" | "Exclusive" | "Trending" | "Expiring Soon" | "Bank Offer";
 export type DealCategory = "Fashion" | "Electronics" | "Food" | "Travel" | "Beauty" | "Home" | "Recharge" | "General";
 
@@ -397,6 +399,7 @@ export function queryDeals(
     featured?: boolean;
     includeExpired?: boolean;
     city?: string;
+    country?: string;
     badge?: DealBadge;
     sortBy?: DealSortOption;
     order?: "asc" | "desc";
@@ -429,6 +432,11 @@ export function queryDeals(
 
       return true;
     });
+  }
+
+  // Filter by target country / GEO eligibility
+  if (options.country && options.country.toLowerCase() !== "all") {
+    results = results.filter((d) => matchesCountryFilter(d.targetCountry, options.country));
   }
 
   // Filter by featured status

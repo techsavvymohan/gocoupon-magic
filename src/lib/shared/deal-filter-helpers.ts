@@ -17,6 +17,7 @@ export interface FilterableDeal {
   endDate?: string;
   terms?: string;
   usesCount?: number;
+  targetCountry?: string;
 }
 
 export interface DealFilterOptions {
@@ -24,6 +25,35 @@ export interface DealFilterOptions {
   store?: string;
   badge?: string;
   q?: string;
+  country?: string;
+}
+
+export function normalizeCountryCode(country?: string): string {
+  const c = (country || "").toUpperCase().trim();
+  if (!c || c === "ALL") return "";
+  if (c === "INDIA" || c === "IN") return "IN";
+  if (c === "USA" || c === "US" || c === "UNITED STATES") return "US";
+  if (c === "UK" || c === "GB" || c === "UNITED KINGDOM") return "GB";
+  if (c === "MEXICO" || c === "MX" || c === "MÉXICO") return "MX";
+  if (c === "GLOBAL" || c === "WW" || c === "00" || c === "WORLDWIDE") return "GLOBAL";
+  return c;
+}
+
+export function matchesCountryFilter(dealTargetCountry?: string, requestedCountry?: string): boolean {
+  const reqCode = normalizeCountryCode(requestedCountry);
+  if (!reqCode || reqCode === "GLOBAL") return true;
+
+  const rawTarget = (dealTargetCountry || "").trim();
+  if (!rawTarget) return true;
+
+  const tokens = rawTarget
+    .toUpperCase()
+    .split(/[\s,|]+/)
+    .map((t) => normalizeCountryCode(t))
+    .filter(Boolean);
+
+  if (tokens.length === 0 || tokens.includes("GLOBAL")) return true;
+  return tokens.includes(reqCode);
 }
 
 export function parseExpiryTimestamp(endDate?: string): number | null {
@@ -95,6 +125,10 @@ export function filterDealsByQuery<T extends FilterableDeal>(deals: T[], options
         (d.discount || "").toLowerCase().includes(q) ||
         (d.terms || "").toLowerCase().includes(q)
     );
+  }
+
+  if (options.country) {
+    result = result.filter((d) => matchesCountryFilter(d.targetCountry, options.country));
   }
 
   return result;

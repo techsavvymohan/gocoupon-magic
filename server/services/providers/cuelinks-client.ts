@@ -299,6 +299,7 @@ export async function convertCuelinksLinkApi(options: CuelinksLinkOptions): Prom
   shortUrl?: string;
   campaign?: { id: number; name: string };
   isApiConverted: boolean;
+  affiliated: boolean;
 }> {
   const config = getCuelinksConfig();
 
@@ -324,11 +325,18 @@ export async function convertCuelinksLinkApi(options: CuelinksLinkOptions): Prom
         const json = await res.json();
         const payload = json.data;
         if (payload?.tracking_url) {
+          const isAffiliated = payload.affiliated !== false;
+          if (!isAffiliated) {
+            console.warn(
+              `[Cuelinks V3] Link converted for "${options.merchantUrl}" is NOT affiliated (affiliated: false).`
+            );
+          }
           return {
             trackingUrl: payload.tracking_url,
             shortUrl: payload.short_url,
             campaign: payload.campaign,
-            isApiConverted: true,
+            isApiConverted: isAffiliated,
+            affiliated: isAffiliated,
           };
         }
       }
@@ -341,6 +349,7 @@ export async function convertCuelinksLinkApi(options: CuelinksLinkOptions): Prom
   return {
     trackingUrl: buildCuelinksRedirectUrl(options),
     isApiConverted: false,
+    affiliated: false,
   };
 }
 

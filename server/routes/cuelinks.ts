@@ -175,6 +175,7 @@ cuelinksRouter.post("/link", async (req: Request, res: Response) => {
     shortUrl: result.shortUrl,
     campaign: result.campaign,
     isApiConverted: result.isApiConverted,
+    affiliated: result.affiliated,
     publisherId: config.publisherId,
     network: "cuelinks",
     protocol: result.isApiConverted ? "cuelinks_v3_api" : "linksredirect",

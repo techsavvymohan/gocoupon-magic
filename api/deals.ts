@@ -126,12 +126,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const q = ((query.q as string) || "").toLowerCase().trim();
     const store = ((query.store as string) || (query.merchant as string) || "").toLowerCase().trim();
     const badge = (query.badge as string) || "";
+    const country = (query.country as string) || "";
     const sortBy = (query.sortBy as string) || "trending";
     const order = (query.order as string) || "desc";
     const rawLimit = parseInt(query.limit as string, 10);
     const rawOffset = parseInt(query.offset as string, 10);
 
-    deals = filterDealsByQuery(deals, { category, store, badge, q });
+    deals = filterDealsByQuery(deals, { category, store, badge, q, country });
     deals = sortDealsList(deals, sortBy, order);
 
     const total = deals.length;

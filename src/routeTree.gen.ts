@@ -28,11 +28,14 @@ import { Route as FaqRouteImport } from './routes/faq'
 import { Route as FeaturedDealsRouteImport } from './routes/featured-deals'
 import { Route as FlipkartCouponsRouteImport } from './routes/flipkart-coupons'
 import { Route as HelpRouteImport } from './routes/help'
+import { Route as HostingDealsRouteImport } from './routes/hosting-deals'
 import { Route as HostingerCouponsRouteImport } from './routes/hostinger-coupons'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
+import { Route as IndiaCouponsRouteImport } from './routes/india-coupons'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MeeshoCouponsRouteImport } from './routes/meesho-coupons'
 import { Route as MerchantScoreIndexRouteImport } from './routes/merchant-score-index'
+import { Route as MxCuponesRouteImport } from './routes/mx-cupones'
 import { Route as MyntraCouponsRouteImport } from './routes/myntra-coupons'
 import { Route as NykaaCouponsRouteImport } from './routes/nykaa-coupons'
 import { Route as OffersRouteImport } from './routes/offers'
@@ -42,12 +45,16 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResourcesRouteImport } from './routes/resources'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SitemapRouteImport } from './routes/sitemap'
+import { Route as SoftwareDealsRouteImport } from './routes/software-deals'
 import { Route as StoresRouteImport } from './routes/stores'
 import { Route as SubmitCouponRouteImport } from './routes/submit-coupon'
 import { Route as TataCliqCouponsRouteImport } from './routes/tata-cliq-coupons'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ThankYouRouteImport } from './routes/thank-you'
+import { Route as UkCouponsRouteImport } from './routes/uk-coupons'
 import { Route as UninstallRouteImport } from './routes/uninstall'
+import { Route as UsCouponsRouteImport } from './routes/us-coupons'
+import { Route as VpnDealsRouteImport } from './routes/vpn-deals'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as BlogIndexRouteImport } from './routes/blog/index'
@@ -156,6 +163,11 @@ const HelpRoute = HelpRouteImport.update({
   path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HostingDealsRoute = HostingDealsRouteImport.update({
+  id: '/hosting-deals',
+  path: '/hosting-deals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HostingerCouponsRoute = HostingerCouponsRouteImport.update({
   id: '/hostinger-coupons',
   path: '/hostinger-coupons',
@@ -166,6 +178,11 @@ const HowItWorksRoute = HowItWorksRouteImport.update({
   path: '/how-it-works',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/how-it-works.lazy').then((d) => d.Route))
+const IndiaCouponsRoute = IndiaCouponsRouteImport.update({
+  id: '/india-coupons',
+  path: '/india-coupons',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -183,6 +200,11 @@ const MerchantScoreIndexRoute = MerchantScoreIndexRouteImport.update({
 } as any).lazy(() =>
   import('./routes/merchant-score-index.lazy').then((d) => d.Route),
 )
+const MxCuponesRoute = MxCuponesRouteImport.update({
+  id: '/mx-cupones',
+  path: '/mx-cupones',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MyntraCouponsRoute = MyntraCouponsRouteImport.update({
   id: '/myntra-coupons',
   path: '/myntra-coupons',
@@ -230,6 +252,11 @@ const SitemapRoute = SitemapRouteImport.update({
   path: '/sitemap',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SoftwareDealsRoute = SoftwareDealsRouteImport.update({
+  id: '/software-deals',
+  path: '/software-deals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StoresRoute = StoresRouteImport.update({
   id: '/stores',
   path: '/stores',
@@ -255,9 +282,24 @@ const ThankYouRoute = ThankYouRouteImport.update({
   path: '/thank-you',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UkCouponsRoute = UkCouponsRouteImport.update({
+  id: '/uk-coupons',
+  path: '/uk-coupons',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UninstallRoute = UninstallRouteImport.update({
   id: '/uninstall',
   path: '/uninstall',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsCouponsRoute = UsCouponsRouteImport.update({
+  id: '/us-coupons',
+  path: '/us-coupons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VpnDealsRoute = VpnDealsRouteImport.update({
+  id: '/vpn-deals',
+  path: '/vpn-deals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WatchlistRoute = WatchlistRouteImport.update({
@@ -329,11 +371,14 @@ export interface FileRoutesByFullPath {
   '/featured-deals': typeof FeaturedDealsRoute
   '/flipkart-coupons': typeof FlipkartCouponsRoute
   '/help': typeof HelpRoute
+  '/hosting-deals': typeof HostingDealsRoute
   '/hostinger-coupons': typeof HostingerCouponsRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/india-coupons': typeof IndiaCouponsRoute
   '/login': typeof LoginRoute
   '/meesho-coupons': typeof MeeshoCouponsRoute
   '/merchant-score-index': typeof MerchantScoreIndexRoute
+  '/mx-cupones': typeof MxCuponesRoute
   '/myntra-coupons': typeof MyntraCouponsRoute
   '/nykaa-coupons': typeof NykaaCouponsRoute
   '/offers': typeof OffersRoute
@@ -343,12 +388,16 @@ export interface FileRoutesByFullPath {
   '/resources': typeof ResourcesRoute
   '/security': typeof SecurityRoute
   '/sitemap': typeof SitemapRoute
+  '/software-deals': typeof SoftwareDealsRoute
   '/stores': typeof StoresRoute
   '/submit-coupon': typeof SubmitCouponRoute
   '/tata-cliq-coupons': typeof TataCliqCouponsRoute
   '/terms': typeof TermsRoute
   '/thank-you': typeof ThankYouRoute
+  '/uk-coupons': typeof UkCouponsRoute
   '/uninstall': typeof UninstallRoute
+  '/us-coupons': typeof UsCouponsRoute
+  '/vpn-deals': typeof VpnDealsRoute
   '/watchlist': typeof WatchlistRoute
   '/welcome': typeof WelcomeRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -378,11 +427,14 @@ export interface FileRoutesByTo {
   '/featured-deals': typeof FeaturedDealsRoute
   '/flipkart-coupons': typeof FlipkartCouponsRoute
   '/help': typeof HelpRoute
+  '/hosting-deals': typeof HostingDealsRoute
   '/hostinger-coupons': typeof HostingerCouponsRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/india-coupons': typeof IndiaCouponsRoute
   '/login': typeof LoginRoute
   '/meesho-coupons': typeof MeeshoCouponsRoute
   '/merchant-score-index': typeof MerchantScoreIndexRoute
+  '/mx-cupones': typeof MxCuponesRoute
   '/myntra-coupons': typeof MyntraCouponsRoute
   '/nykaa-coupons': typeof NykaaCouponsRoute
   '/offers': typeof OffersRoute
@@ -392,12 +444,16 @@ export interface FileRoutesByTo {
   '/resources': typeof ResourcesRoute
   '/security': typeof SecurityRoute
   '/sitemap': typeof SitemapRoute
+  '/software-deals': typeof SoftwareDealsRoute
   '/stores': typeof StoresRoute
   '/submit-coupon': typeof SubmitCouponRoute
   '/tata-cliq-coupons': typeof TataCliqCouponsRoute
   '/terms': typeof TermsRoute
   '/thank-you': typeof ThankYouRoute
+  '/uk-coupons': typeof UkCouponsRoute
   '/uninstall': typeof UninstallRoute
+  '/us-coupons': typeof UsCouponsRoute
+  '/vpn-deals': typeof VpnDealsRoute
   '/watchlist': typeof WatchlistRoute
   '/welcome': typeof WelcomeRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -428,11 +484,14 @@ export interface FileRoutesById {
   '/featured-deals': typeof FeaturedDealsRoute
   '/flipkart-coupons': typeof FlipkartCouponsRoute
   '/help': typeof HelpRoute
+  '/hosting-deals': typeof HostingDealsRoute
   '/hostinger-coupons': typeof HostingerCouponsRoute
   '/how-it-works': typeof HowItWorksRoute
+  '/india-coupons': typeof IndiaCouponsRoute
   '/login': typeof LoginRoute
   '/meesho-coupons': typeof MeeshoCouponsRoute
   '/merchant-score-index': typeof MerchantScoreIndexRoute
+  '/mx-cupones': typeof MxCuponesRoute
   '/myntra-coupons': typeof MyntraCouponsRoute
   '/nykaa-coupons': typeof NykaaCouponsRoute
   '/offers': typeof OffersRoute
@@ -442,12 +501,16 @@ export interface FileRoutesById {
   '/resources': typeof ResourcesRoute
   '/security': typeof SecurityRoute
   '/sitemap': typeof SitemapRoute
+  '/software-deals': typeof SoftwareDealsRoute
   '/stores': typeof StoresRoute
   '/submit-coupon': typeof SubmitCouponRoute
   '/tata-cliq-coupons': typeof TataCliqCouponsRoute
   '/terms': typeof TermsRoute
   '/thank-you': typeof ThankYouRoute
+  '/uk-coupons': typeof UkCouponsRoute
   '/uninstall': typeof UninstallRoute
+  '/us-coupons': typeof UsCouponsRoute
+  '/vpn-deals': typeof VpnDealsRoute
   '/watchlist': typeof WatchlistRoute
   '/welcome': typeof WelcomeRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -479,11 +542,14 @@ export interface FileRouteTypes {
     | '/featured-deals'
     | '/flipkart-coupons'
     | '/help'
+    | '/hosting-deals'
     | '/hostinger-coupons'
     | '/how-it-works'
+    | '/india-coupons'
     | '/login'
     | '/meesho-coupons'
     | '/merchant-score-index'
+    | '/mx-cupones'
     | '/myntra-coupons'
     | '/nykaa-coupons'
     | '/offers'
@@ -493,12 +559,16 @@ export interface FileRouteTypes {
     | '/resources'
     | '/security'
     | '/sitemap'
+    | '/software-deals'
     | '/stores'
     | '/submit-coupon'
     | '/tata-cliq-coupons'
     | '/terms'
     | '/thank-you'
+    | '/uk-coupons'
     | '/uninstall'
+    | '/us-coupons'
+    | '/vpn-deals'
     | '/watchlist'
     | '/welcome'
     | '/blog/$slug'
@@ -528,11 +598,14 @@ export interface FileRouteTypes {
     | '/featured-deals'
     | '/flipkart-coupons'
     | '/help'
+    | '/hosting-deals'
     | '/hostinger-coupons'
     | '/how-it-works'
+    | '/india-coupons'
     | '/login'
     | '/meesho-coupons'
     | '/merchant-score-index'
+    | '/mx-cupones'
     | '/myntra-coupons'
     | '/nykaa-coupons'
     | '/offers'
@@ -542,12 +615,16 @@ export interface FileRouteTypes {
     | '/resources'
     | '/security'
     | '/sitemap'
+    | '/software-deals'
     | '/stores'
     | '/submit-coupon'
     | '/tata-cliq-coupons'
     | '/terms'
     | '/thank-you'
+    | '/uk-coupons'
     | '/uninstall'
+    | '/us-coupons'
+    | '/vpn-deals'
     | '/watchlist'
     | '/welcome'
     | '/blog/$slug'
@@ -577,11 +654,14 @@ export interface FileRouteTypes {
     | '/featured-deals'
     | '/flipkart-coupons'
     | '/help'
+    | '/hosting-deals'
     | '/hostinger-coupons'
     | '/how-it-works'
+    | '/india-coupons'
     | '/login'
     | '/meesho-coupons'
     | '/merchant-score-index'
+    | '/mx-cupones'
     | '/myntra-coupons'
     | '/nykaa-coupons'
     | '/offers'
@@ -591,12 +671,16 @@ export interface FileRouteTypes {
     | '/resources'
     | '/security'
     | '/sitemap'
+    | '/software-deals'
     | '/stores'
     | '/submit-coupon'
     | '/tata-cliq-coupons'
     | '/terms'
     | '/thank-you'
+    | '/uk-coupons'
     | '/uninstall'
+    | '/us-coupons'
+    | '/vpn-deals'
     | '/watchlist'
     | '/welcome'
     | '/blog/$slug'
@@ -627,11 +711,14 @@ export interface RootRouteChildren {
   FeaturedDealsRoute: typeof FeaturedDealsRoute
   FlipkartCouponsRoute: typeof FlipkartCouponsRoute
   HelpRoute: typeof HelpRoute
+  HostingDealsRoute: typeof HostingDealsRoute
   HostingerCouponsRoute: typeof HostingerCouponsRoute
   HowItWorksRoute: typeof HowItWorksRoute
+  IndiaCouponsRoute: typeof IndiaCouponsRoute
   LoginRoute: typeof LoginRoute
   MeeshoCouponsRoute: typeof MeeshoCouponsRoute
   MerchantScoreIndexRoute: typeof MerchantScoreIndexRoute
+  MxCuponesRoute: typeof MxCuponesRoute
   MyntraCouponsRoute: typeof MyntraCouponsRoute
   NykaaCouponsRoute: typeof NykaaCouponsRoute
   OffersRoute: typeof OffersRoute
@@ -641,12 +728,16 @@ export interface RootRouteChildren {
   ResourcesRoute: typeof ResourcesRoute
   SecurityRoute: typeof SecurityRoute
   SitemapRoute: typeof SitemapRoute
+  SoftwareDealsRoute: typeof SoftwareDealsRoute
   StoresRoute: typeof StoresRoute
   SubmitCouponRoute: typeof SubmitCouponRoute
   TataCliqCouponsRoute: typeof TataCliqCouponsRoute
   TermsRoute: typeof TermsRoute
   ThankYouRoute: typeof ThankYouRoute
+  UkCouponsRoute: typeof UkCouponsRoute
   UninstallRoute: typeof UninstallRoute
+  UsCouponsRoute: typeof UsCouponsRoute
+  VpnDealsRoute: typeof VpnDealsRoute
   WatchlistRoute: typeof WatchlistRoute
   WelcomeRoute: typeof WelcomeRoute
   BlogSlugRoute: typeof BlogSlugRoute
@@ -792,6 +883,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hosting-deals': {
+      id: '/hosting-deals'
+      path: '/hosting-deals'
+      fullPath: '/hosting-deals'
+      preLoaderRoute: typeof HostingDealsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/hostinger-coupons': {
       id: '/hostinger-coupons'
       path: '/hostinger-coupons'
@@ -804,6 +902,13 @@ declare module '@tanstack/react-router' {
       path: '/how-it-works'
       fullPath: '/how-it-works'
       preLoaderRoute: typeof HowItWorksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/india-coupons': {
+      id: '/india-coupons'
+      path: '/india-coupons'
+      fullPath: '/india-coupons'
+      preLoaderRoute: typeof IndiaCouponsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -825,6 +930,13 @@ declare module '@tanstack/react-router' {
       path: '/merchant-score-index'
       fullPath: '/merchant-score-index'
       preLoaderRoute: typeof MerchantScoreIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mx-cupones': {
+      id: '/mx-cupones'
+      path: '/mx-cupones'
+      fullPath: '/mx-cupones'
+      preLoaderRoute: typeof MxCuponesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/myntra-coupons': {
@@ -890,6 +1002,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/software-deals': {
+      id: '/software-deals'
+      path: '/software-deals'
+      fullPath: '/software-deals'
+      preLoaderRoute: typeof SoftwareDealsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/stores': {
       id: '/stores'
       path: '/stores'
@@ -925,11 +1044,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThankYouRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/uk-coupons': {
+      id: '/uk-coupons'
+      path: '/uk-coupons'
+      fullPath: '/uk-coupons'
+      preLoaderRoute: typeof UkCouponsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/uninstall': {
       id: '/uninstall'
       path: '/uninstall'
       fullPath: '/uninstall'
       preLoaderRoute: typeof UninstallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/us-coupons': {
+      id: '/us-coupons'
+      path: '/us-coupons'
+      fullPath: '/us-coupons'
+      preLoaderRoute: typeof UsCouponsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vpn-deals': {
+      id: '/vpn-deals'
+      path: '/vpn-deals'
+      fullPath: '/vpn-deals'
+      preLoaderRoute: typeof VpnDealsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/watchlist': {
@@ -1011,11 +1151,14 @@ const rootRouteChildren: RootRouteChildren = {
   FeaturedDealsRoute: FeaturedDealsRoute,
   FlipkartCouponsRoute: FlipkartCouponsRoute,
   HelpRoute: HelpRoute,
+  HostingDealsRoute: HostingDealsRoute,
   HostingerCouponsRoute: HostingerCouponsRoute,
   HowItWorksRoute: HowItWorksRoute,
+  IndiaCouponsRoute: IndiaCouponsRoute,
   LoginRoute: LoginRoute,
   MeeshoCouponsRoute: MeeshoCouponsRoute,
   MerchantScoreIndexRoute: MerchantScoreIndexRoute,
+  MxCuponesRoute: MxCuponesRoute,
   MyntraCouponsRoute: MyntraCouponsRoute,
   NykaaCouponsRoute: NykaaCouponsRoute,
   OffersRoute: OffersRoute,
@@ -1025,12 +1168,16 @@ const rootRouteChildren: RootRouteChildren = {
   ResourcesRoute: ResourcesRoute,
   SecurityRoute: SecurityRoute,
   SitemapRoute: SitemapRoute,
+  SoftwareDealsRoute: SoftwareDealsRoute,
   StoresRoute: StoresRoute,
   SubmitCouponRoute: SubmitCouponRoute,
   TataCliqCouponsRoute: TataCliqCouponsRoute,
   TermsRoute: TermsRoute,
   ThankYouRoute: ThankYouRoute,
+  UkCouponsRoute: UkCouponsRoute,
   UninstallRoute: UninstallRoute,
+  UsCouponsRoute: UsCouponsRoute,
+  VpnDealsRoute: VpnDealsRoute,
   WatchlistRoute: WatchlistRoute,
   WelcomeRoute: WelcomeRoute,
   BlogSlugRoute: BlogSlugRoute,

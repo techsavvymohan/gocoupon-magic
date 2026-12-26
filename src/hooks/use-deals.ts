@@ -51,6 +51,7 @@ export function useDeals(options: FetchDealsOptions = {}): UseDealsResult {
       "deals",
       options.category ?? "all",
       options.store ?? "",
+      options.country ?? "",
       options.q ?? "",
       options.badge ?? "",
       options.sortBy ?? "trending",

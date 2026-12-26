@@ -28,6 +28,7 @@ export interface Deal {
   usesCount: number;
   seoKeywords?: string[];
   directAnswer?: string;
+  targetCountry?: string;
 }
 
 export function parseExpiryTimestamp(endDate?: string): number | null {
@@ -111,6 +112,7 @@ export interface FetchDealsOptions {
   category?: string;
   q?: string;
   store?: string;
+  country?: string;
   badge?: DealBadge;
   sortBy?: DealSortField;
   order?: "asc" | "desc";
@@ -232,6 +234,7 @@ export async function fetchDeals(options: FetchDealsOptions = {}): Promise<Deals
     params.set("category", options.category);
   }
   if (options.store && options.store !== "all") params.set("store", options.store);
+  if (options.country && options.country !== "all") params.set("country", options.country);
   if (options.q) params.set("q", options.q);
   if (options.badge) params.set("badge", options.badge);
   if (options.sortBy) params.set("sortBy", options.sortBy);

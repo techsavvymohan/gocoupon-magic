@@ -103,6 +103,7 @@ export const CURATED_INTERNATIONAL_DEALS: Deal[] = [
     terms: "Applicable on sitewide graphic tees, winterwear, and accessories on Bewakoof.",
     link: "https://tjzuh.com/g/el5arbwari9fa8ccb5388f3bde6dea/",
     usesCount: 5210,
+    targetCountry: "IN",
   },
   {
     id: "intl-deal-acer-01",
@@ -119,6 +120,7 @@ export const CURATED_INTERNATIONAL_DEALS: Deal[] = [
     terms: "Applies directly on Acer official store India with manufacturer warranty.",
     link: "https://tjzuh.com/g/67hxm0ezhv9fa8ccb538759e60847d/",
     usesCount: 2140,
+    targetCountry: "IN",
   },
   {
     id: "intl-deal-asus-01",
@@ -135,6 +137,7 @@ export const CURATED_INTERNATIONAL_DEALS: Deal[] = [
     terms: "Valid on ROG, TUF, and ZenBook series at official Asus India e-store.",
     link: "https://tjzuh.com/g/9d2vnaf4jq9fa8ccb53803be1d2ce2/",
     usesCount: 1840,
+    targetCountry: "IN",
   },
   {
     id: "intl-deal-aliexpress-01",
@@ -151,6 +154,7 @@ export const CURATED_INTERNATIONAL_DEALS: Deal[] = [
     terms: "Valid on Choice-selected global items with worldwide shipping.",
     link: "https://rzekl.com/g/1e8d1144949fa8ccb53816525dc3e8/",
     usesCount: 4820,
+    targetCountry: "GLOBAL",
   },
   {
     id: "intl-deal-wondershare-01",
@@ -166,6 +170,7 @@ export const CURATED_INTERNATIONAL_DEALS: Deal[] = [
     terms: "Valid on Wondershare software subscriptions and perpetual licenses.",
     link: "https://kjuzv.com/g/8u3trxihmw9fa8ccb538ef655e4ac9/",
     usesCount: 1640,
+    targetCountry: "GLOBAL",
   },
   {
     id: "intl-deal-walmart-01",
@@ -182,6 +187,7 @@ export const CURATED_INTERNATIONAL_DEALS: Deal[] = [
     terms: "Valid across participating Walmart US departments.",
     link: "https://bednari.com/g/4jg2ecwjgp9fa8ccb538bef27d4341/",
     usesCount: 3950,
+    targetCountry: "US",
   },
 ];
 
@@ -214,6 +220,26 @@ const ADMITAD_CATEGORY_MAP: Record<string, string> = {
  * Fetches live international coupons & deals from Admitad API.
  * Combines live API responses with curated global campaigns for complete reliability.
  */
+function extractTargetCountry(regions?: Array<{ region?: string } | string>, fallbackName = ""): string {
+  if (Array.isArray(regions) && regions.length > 0) {
+    const codes = regions
+      .map((r) => (typeof r === "string" ? r : r?.region || "").toUpperCase().trim())
+      .filter(Boolean);
+    if (codes.includes("00") || codes.includes("WW") || codes.length > 10) {
+      return "GLOBAL";
+    }
+    if (codes.length > 0) {
+      return Array.from(new Set(codes)).join(",");
+    }
+  }
+  const upper = fallbackName.toUpperCase();
+  if (/\bIN\b|INDIA/.test(upper)) return "IN";
+  if (/\bUS\b|USA/.test(upper)) return "US";
+  if (/\bUK\b|\bGB\b/.test(upper)) return "GB";
+  if (/\bMX\b|MEXICO/.test(upper)) return "MX";
+  return "GLOBAL";
+}
+
 export async function fetchLiveInternationalDeals(): Promise<Deal[]> {
   const token = await getAdmitadAccessToken();
   const config = getAdmitadConfig();
@@ -272,6 +298,11 @@ export async function fetchLiveInternationalDeals(): Promise<Deal[]> {
             cleanTerms = `Shop verified deals at official ${merchantName} online storefront.`;
           }
 
+          const targetCountry = extractTargetCountry(
+            item.regions || item.campaign?.regions,
+            rawMerchantName
+          );
+
           deals.unshift({
             id: `admitad-${item.id || Math.random().toString(36).slice(2, 9)}`,
             storeName: merchantName,
@@ -288,6 +319,7 @@ export async function fetchLiveInternationalDeals(): Promise<Deal[]> {
             terms: cleanTerms,
             link: item.goto_link,
             usesCount: Math.floor(Math.random() * 800) + 120,
+            targetCountry,
           });
         }
       }
@@ -332,6 +364,8 @@ export async function fetchLiveInternationalDeals(): Promise<Deal[]> {
               const rawCategory = (camp.categories?.[0]?.name as string || "General").trim();
               const cleanCategory = ADMITAD_CATEGORY_MAP[rawCategory.toLowerCase()] || rawCategory;
 
+              const targetCountry = extractTargetCountry(camp.regions, camp.name || "");
+
               deals.push({
                 id: `admitad-camp-${camp.id}`,
                 storeName: cleanName,
@@ -347,6 +381,7 @@ export async function fetchLiveInternationalDeals(): Promise<Deal[]> {
                 terms: `Shop verified deals at ${cleanName} official online store.`,
                 link: camp.gotolink,
                 usesCount: Math.floor(Math.random() * 1200) + 300,
+                targetCountry,
               });
             }
           }
@@ -402,6 +437,7 @@ export async function syncAdmitadDeals(): Promise<{ synced: number; source: stri
         verified: true,
         status: "active",
         type: deal.code && deal.code.length > 2 ? "coupon" : "deal",
+        targetCountry: deal.targetCountry || "GLOBAL",
       };
       addDealToPool(record);
       synced++;
